@@ -191,7 +191,7 @@ def test_start_queue_dibatalkan(bridge, sample_images, engine_waifu2x,
     t0 = time.time()
     cr = bridge.cancel_queue()
     assert cr["ok"]
-    assert bridge.cancel_event.is_set()                    # instan
+    assert bridge._cancel_event.is_set()                  # instan
     assert time.time() - t0 < 0.5                          # tanpa delay
     assert wait_until(lambda: not bridge.running)
     statuses = [it["status"] for it in bridge.list_items()["items"]]

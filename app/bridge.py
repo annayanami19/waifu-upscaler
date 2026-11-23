@@ -101,8 +101,13 @@ class Bridge:
     """API aplikasi untuk UI. Method publik = endpoint JS."""
 
     def __init__(self, http_mode: bool = False):
+        # PENTING: seluruh atribut state WAJIB berawalan "_" — pywebview 6
+        # menelusuri & mengekspos atribut publik non-callable ke JS, dan objek
+        # bersarang seperti Window/threading.Event membuat penelusurannya
+        # masuk ke objek native WinForms (rekursi tak berujung → jendela
+        # berat/crash). Method publik = endpoint JS; state = underscore.
         self.http_mode = http_mode
-        self.window: Any = None          # diisi pywebview saat start (mode desktop)
+        self._window: Any = None          # diisi pywebview saat start (mode desktop)
         self.cfg = load_config()
 
         self.items: Dict[str, dict] = {}      # path -> {status, out, checked}
@@ -110,8 +115,8 @@ class Bridge:
         self.results: Dict[str, str] = {}
         self.produced: Dict[str, str] = {}    # output -> sumber (cegah tabrakan nama)
 
-        self.cancel_event = threading.Event()
-        self.dl_cancel = threading.Event()
+        self._cancel_event = threading.Event()
+        self._dl_cancel = threading.Event()
         self.running = False
         self.t_start = 0.0
         self._auto_start = False
@@ -135,10 +140,10 @@ class Bridge:
             self._event_seq += 1
             event = {"seq": self._event_seq, **event}
             self._events.append(event)
-        if not self.http_mode and self.window is not None:
+        if not self.http_mode and self._window is not None:
             try:
                 import json as _json
-                self.window.evaluate_js(f"window.__pushEvent && window.__pushEvent({_json.dumps(event)})")
+                self._window.evaluate_js(f"window.__pushEvent && window.__pushEvent({_json.dumps(event)})")
             except Exception:
                 pass
 
@@ -404,7 +409,7 @@ class Bridge:
             info = self.items.get(s)
             if info is not None:
                 info["status"] = "Menunggu"
-        self.cancel_event.clear()
+        self._cancel_event.clear()
         self.running = True
         self.t_start = time.time()
         self._push({"type": "queue_started", "total": len(pending)})
@@ -417,7 +422,7 @@ class Bridge:
         oleh watcher thread (perbaikan delay cancel versi tkinter)."""
         if not self.running:
             return {"error": "Tidak ada proses yang berjalan."}
-        self.cancel_event.set()
+        self._cancel_event.set()
         self._set_status("Membatalkan…")
         self._push({"type": "cancelling"})
         return {"ok": True}
@@ -437,7 +442,7 @@ class Bridge:
         total = len(jobs)
         t_all = time.time()
         for i, src in enumerate(jobs, 1):
-            if self.cancel_event.is_set():
+            if self._cancel_event.is_set():
                 for rest in jobs[i - 1:]:
                     s = str(rest)
                     info = self.items.get(s)
@@ -493,7 +498,7 @@ class Bridge:
                 self._log(traceback.format_exc().strip().splitlines()[-3], "info")
         elapsed = time.time() - t_all
         self.running = False
-        cancelled = self.cancel_event.is_set()
+        cancelled = self._cancel_event.is_set()
         summary = f"Selesai dalam {elapsed:.0f}s — berhasil {ok}, gagal {fail}"
         if cancelled:
             summary = f"Dibatalkan — berhasil {ok}, gagal {fail}"
@@ -526,7 +531,7 @@ class Bridge:
                 run_engine(
                     cmd,
                     lambda pct, off=off, span=span: progress_cb(off + pct * span / 100.0),
-                    self.cancel_event,
+                    self._cancel_event,
                 )
             pass_scale = resolve_pass_scale(cfg["engine"], spec, int(cfg["scale"]))
             if pass_scale != int(cfg["scale"]):
@@ -565,7 +570,7 @@ class Bridge:
             return {"error": "Engine tidak dikenal"}
         if self._download_busy():
             return {"error": "Ada unduhan lain yang sedang berjalan."}
-        self.dl_cancel.clear()
+        self._dl_cancel.clear()
         self._dl_kind = "engine"
         self._push({"type": "dl_started", "kind": "engine", "title": f"Mengunduh {eng.label}"})
         threading.Thread(target=self._download_worker,
@@ -578,7 +583,7 @@ class Bridge:
             return {"error": f"Model tidak ada di katalog: {model_id}"}
         if self._download_busy():
             return {"error": "Ada unduhan lain yang sedang berjalan."}
-        self.dl_cancel.clear()
+        self._dl_cancel.clear()
         self._dl_kind = "model"
         self._push({"type": "dl_started", "kind": "model",
                     "title": f"Mengunduh {REALESRGAN_LABELS.get(model_id, model_id)}"})
@@ -595,7 +600,7 @@ class Bridge:
     def _download_worker(self, fn) -> None:
         Bridge._dl_active = True
         try:
-            fn(self._on_dl_progress, self.dl_cancel)
+            fn(self._on_dl_progress, self._dl_cancel)
         except DownloadCancelled:
             self._push({"type": "dl_done", "ok": False, "error": "cancelled"})
         except EngineError as e:
@@ -610,7 +615,7 @@ class Bridge:
         self._push({"type": "dl", "done": done, "total": total})
 
     def cancel_download(self) -> dict:
-        self.dl_cancel.set()
+        self._dl_cancel.set()
         return {"ok": True}
 
     def photo_catalog(self) -> dict:
@@ -656,7 +661,7 @@ class Bridge:
 
     def pick_dialog(self, kind: str) -> dict:
         """Dialog pilih file/folder native (hanya mode desktop pywebview)."""
-        if self.http_mode or self.window is None:
+        if self.http_mode or self._window is None:
             return {"error": "Dialog native hanya tersedia di aplikasi desktop.",
                     "paths": []}
         try:
@@ -668,12 +673,12 @@ class Bridge:
                 fd_open = webview.OPEN_DIALOG
                 fd_folder = webview.FOLDER_DIALOG
             if kind == "files":
-                result = self.window.create_file_dialog(
+                result = self._window.create_file_dialog(
                     fd_open, allow_multiple=True,
                     file_types=("Gambar (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tif;*.tiff;*.gif)",
                                 "Semua file (*.*)"))
             elif kind == "folder":
-                result = self.window.create_file_dialog(fd_folder)
+                result = self._window.create_file_dialog(fd_folder)
             else:
                 return {"error": f"Jenis dialog tidak dikenal: {kind}", "paths": []}
             paths = list(result or [])
@@ -713,6 +718,6 @@ class Bridge:
 
     def set_window_icon(self) -> dict:
         """Mode desktop: pasang ikon .ico ke jendela (best-effort, Windows)."""
-        if self.http_mode or self.window is None or not ICON_ICO.exists():
+        if self.http_mode or self._window is None or not ICON_ICO.exists():
             return {"ok": False}
         return {"ok": True}

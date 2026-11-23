@@ -46,7 +46,7 @@ def run_desktop() -> None:
         min_size=(760, 520),
         background_color="#0b0d16",
     )
-    bridge.window = window
+    bridge._window = window
 
     def _on_closed():
         try:
