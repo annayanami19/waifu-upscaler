@@ -182,6 +182,7 @@ async function init() {
   S.viewPx = st.view_px || {};
   panduanSections = st.panduan || [];
   window.__appVersion = st.app_version;
+  applyLogo(st.logo_b64);
   $("#appTitle").textContent = st.app_name;
   $("#appSub").textContent = `v${st.app_version} · upscale anime & foto di GPU (Vulkan)`;
   $("#panduanVersion").textContent = `${st.app_name} v${st.app_version}`;
@@ -201,9 +202,23 @@ async function init() {
   log("WaifuUpscaler siap. Pindai model dari folder tools/ selesai.", "info");
 }
 
+/* ── logo header + favicon ───────────────────────────────────── */
+function applyLogo(b64) {
+  if (!b64) return;
+  const img = $("#logoImg");
+  if (img) img.src = b64;
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    link.type = "image/png";
+    document.head.appendChild(link);
+  }
+  link.href = b64;
+}
+
 /* ── chips status engine di header ───────────────────────────── */
-function renderEngineChips() {
-  const box = $("#engineChips");
+function renderEngineChips() {  const box = $("#engineChips");
   box.innerHTML = S.engines.map((e) =>
     `<span class="chip ${e.installed ? "ok" : "off"}" data-eng="${esc(e.key)}">${e.installed ? "✔" : "✖"} ${esc(e.name)}</span>`
   ).join("");

@@ -31,7 +31,7 @@ def run_desktop() -> None:
 
     from . import APP_NAME, APP_VERSION
     from .bridge import Bridge
-    from .config import OUTPUT_DIR
+    from .config import ICON_ICO, OUTPUT_DIR
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -98,7 +98,10 @@ def run_desktop() -> None:
             pass
 
     threading.Thread(target=_dnd_watch, daemon=True).start()
-    webview.start()
+    # Ikon jendela/taskbar: pywebview 6 HANYA membaca ikon dari argumen ini.
+    # Tanpa ini ia mengekstrak ikon dari executable yang berjalan
+    # (ExtractIconW(sys.executable)) = ikon Python (lihat platforms/winforms.py).
+    webview.start(icon=str(ICON_ICO) if ICON_ICO.is_file() else None)
     _on_closed()
 
 

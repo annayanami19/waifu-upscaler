@@ -33,7 +33,7 @@ from PIL import Image, ImageOps
 
 from . import APP_NAME, APP_VERSION
 from .config import (
-    ICON_ICO,
+    ASSETS_DIR,
     OUTPUT_DIR,
     ROOT_DIR,
     load_config,
@@ -178,7 +178,16 @@ class Bridge:
             "panduan": PANDUAN_SECTIONS,
             "output_default": str(OUTPUT_DIR),
             "http_mode": self.http_mode,
+            # logo bunga sakura asli (master RGBA) untuk header + favicon
+            "logo_b64": self.asset_b64("logo.png"),
         }
+
+    def asset_b64(self, name: str) -> Optional[str]:
+        """Aset gambar dari app/assets sebagai data-URI base64 (None bila tak ada)."""
+        f = ASSETS_DIR / name
+        if not f.is_file():
+            return None
+        return "data:image/png;base64," + base64.b64encode(f.read_bytes()).decode("ascii")
 
     # --------------------------------------------------------- engine/model
 
@@ -714,10 +723,5 @@ class Bridge:
     def app_info(self) -> dict:
         return {"name": APP_NAME, "version": APP_VERSION}
 
-    # --------------------------------------------------------- ikon jendela
-
-    def set_window_icon(self) -> dict:
-        """Mode desktop: pasang ikon .ico ke jendela (best-effort, Windows)."""
-        if self.http_mode or self._window is None or not ICON_ICO.exists():
-            return {"ok": False}
-        return {"ok": True}
+    # Ikon jendela/taskbar dipasang lewat webview.start(icon=...) di main.py
+    # (satu-satunya tempat yang dibaca pywebview).

@@ -119,16 +119,16 @@ header {
   display: flex; align-items: center; gap: 14px;
   padding: 10px 16px;
 }
+/* Logo header: bunga sakura asli (app/assets/logo.png via data-URI dari bridge),
+   sama seperti UI lama — gambar utuh di atas latar, bukan SVG putih di kotak gradien. */
 .logo {
-  width: 40px; height: 40px;
+  width: 44px; height: 44px;
   display: grid; place-items: center;
-  border-radius: 12px;
-  background: var(--accent-grad);
-  box-shadow: 0 4px 18px rgba(244, 114, 182, 0.35);
   flex-shrink: 0;
 }
-.logo svg { width: 24px; height: 24px; animation: spin 9s linear infinite; }
-.logo.busy svg { animation-duration: 1.1s; }
+.logo img { width: 40px; height: 40px; display: block; object-fit: contain;
+  animation: spin 9s linear infinite; }
+.logo.busy img { animation-duration: 1.1s; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .title-block h1 { font-size: 16.5px; font-weight: 650; letter-spacing: 0.2px; }
 .title-block p { font-size: 11.5px; color: var(--text-2); margin-top: 1px; }
