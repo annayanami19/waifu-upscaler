@@ -315,12 +315,13 @@ function bindDropzone() {
   $("#listBody").addEventListener("dblclick", (e) => {
     if (e.target === $("#grid") || e.target === $("#listBody")) addViaDialog("files");
   });
-  if (HTTP_MODE) {
-    // browser test: cegah navigasi ke file yang di-drop — di desktop penahanan
-    // dragover/drop level document dilakukan Python via DOMEventHandler (main.py)
-    ["dragover", "drop"].forEach((ev) =>
-      document.addEventListener(ev, (e) => e.preventDefault()));
-  }
+  // Tahan dragover/dragenter/drop di level document — SEMUA mode. Tanpa ini
+  // browser tidak men-dispatch `drop` sama sekali dan WebView2 malah
+  // bernavigasi ke file yang di-drop. Dipasang di JS murni (bukan handler
+  // Python) supaya hover file tidak mengirim pesan ke Python — banjir
+  // dragover membuat pesan drop antre di belakangnya (delay terasa saat drop).
+  ["dragover", "dragenter", "drop"].forEach((ev) =>
+    document.addEventListener(ev, (e) => e.preventDefault()));
 }
 
 /* ── daftar gambar ───────────────────────────────────────────── */

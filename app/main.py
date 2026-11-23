@@ -72,8 +72,14 @@ def run_desktop() -> None:
         import time as _t
         while True:
             try:
-                window.dom.document.events.dragover += DOMEventHandler(
-                    lambda e: None, prevent_default=True, stop_propagation=True)
+                # HANYA drop yang didengar di sini (satu event per drop).
+                # dragover TIDAK didengar dari Python: event itu menyala
+                # terus-menerus selama hover dan tiap pemanggilan menyendam
+                # pesan ke antrean WebView2 — pesan drop jadi antre di
+                # belakangnya (delay drop). Penahanan dragover dilakukan JS
+                # murni di app.js (nol lalu lintas ke Python). Debounce
+                # bawaan pywebview 6.2.1 juga cacat — timer-nya dibuat ulang
+                # per event sehingga tidak pernah menggabungkan.
                 window.dom.document.events.drop += DOMEventHandler(
                     _on_drop, prevent_default=True, stop_propagation=True)
                 break
