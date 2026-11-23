@@ -315,6 +315,12 @@ function bindDropzone() {
   $("#listBody").addEventListener("dblclick", (e) => {
     if (e.target === $("#grid") || e.target === $("#listBody")) addViaDialog("files");
   });
+  if (HTTP_MODE) {
+    // browser test: cegah navigasi ke file yang di-drop — di desktop penahanan
+    // dragover/drop level document dilakukan Python via DOMEventHandler (main.py)
+    ["dragover", "drop"].forEach((ev) =>
+      document.addEventListener(ev, (e) => e.preventDefault()));
+  }
 }
 
 /* ── daftar gambar ───────────────────────────────────────────── */
@@ -541,6 +547,11 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".ctx-menu")) 
 
 /* ── pengaturan: engine → model → skala → denoise ────────────── */
 function bindSettings() {
+  // checkbox subfolder — dipersist agar drop folder memakai state terkini
+  $("#chkSubfolders").addEventListener("change", (e) => {
+    S.cfg.subfolders = e.target.checked;
+    apiCall("save_config", { subfolders: e.target.checked });
+  });
   // engine dropdown
   $("#ddEngineBtn").addEventListener("click", () => {
     fillDD($("#ddEngine"), S.engines.map((e) => ({ id: e.key, label: e.label })),

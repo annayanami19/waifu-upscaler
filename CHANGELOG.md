@@ -20,6 +20,7 @@ dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 ### Diperbaiki
 
 - **Delay lama saat menekan ■ Batalkan** — dulu `cancel_event` hanya dicek saat engine mengeluarkan baris stdout baru; engine yang sibuk (tanpa output) membuat pembatalan menggantung hingga puluhan detik. Kini *watcher thread* memantau event setiap 50 ms dan langsung `terminate()` (fallback `kill()`) — pembatalan terverifikasi < 5 detik pada engine yang diam total, dan UI berubah "Membatalkan…" seketika saat tombol ditekan.
+- **Desktop gagal memuat state awal & drag & drop tidak berfungsi** — dua perbaikan menyusul migrasi pywebview: (1) deteksi mode desktop vs `--serve` kini lewat penanda `window.__SERVE_HTTP__` yang disuntik server `--serve` (pywebview desktop juga menyajikan UI lewat server HTTP internalnya, jadi protokol `http:` bukan penanda yang sah), dan listener `pywebviewready` dipindah ke `window` tempat event itu di-dispatch; (2) handler drop Python membaca `e['dataTransfer']['files'][…]['pywebviewFullPath']` sesuai pywebview 6 (key `domTransfer` pada contoh dokumen lama tidak ada lagi) dan `dragover`/`drop` kini ditahan di level document via `DOMEventHandler(prevent_default=True)` sehingga seluruh jendela menjadi target drop yang sah — bukan hanya area dropzone.
 
 ## [1.6.0] - 2026-11-20
 

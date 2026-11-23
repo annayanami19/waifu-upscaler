@@ -60,28 +60,33 @@ def run_desktop() -> None:
     window.events.closed += _on_closed
 
     def _dnd_watch():
-        """Registrasi handler drop DOM (pywebview memperkaya event drop dengan
-        path file asli lewat e['domTransfer']['files'])."""
+        """Registrasi handler drop DOM di sisi Python.
+
+        pywebview 6 memperkaya event drop dengan path file asli lewat
+        e['dataTransfer']['files'][i]['pywebviewFullPath'] (key 'domTransfer'
+        pada contoh dokumen lama TIDAK ADA lagi di 6.x). dragover ditahan di
+        level document agar seluruh jendela jadi target drop sah dan WebView2
+        tidak bernavigasi ke file yang di-drop (pola resmi: DOMEventHandler
+        dengan prevent_default)."""
+        from webview.dom import DOMEventHandler
         import time as _t
         while True:
             try:
-                window.dom.document.events.drop += _on_drop
+                window.dom.document.events.dragover += DOMEventHandler(
+                    lambda e: None, prevent_default=True, stop_propagation=True)
+                window.dom.document.events.drop += DOMEventHandler(
+                    _on_drop, prevent_default=True, stop_propagation=True)
                 break
             except Exception:
                 _t.sleep(0.5)
 
     def _on_drop(e):
         try:
-            files = (e.get("domTransfer", {}) or {}).get("files") or []
-            paths = []
-            for f in files:
-                if isinstance(f, str):
-                    paths.append(f)
-                elif isinstance(f, dict):
-                    p = f.get("pywebviewFullPath") or f.get("path")
-                    if p:
-                        paths.append(p)
+            dt = e.get("dataTransfer") or e.get("domTransfer") or {}
+            paths = [f["pywebviewFullPath"] for f in (dt.get("files") or [])
+                     if isinstance(f, dict) and f.get("pywebviewFullPath")]
             if paths:
+                # subfolders=None → add_paths memakai cfg['subfolders'] (checkbox UI)
                 bridge.add_paths(paths)
         except Exception:
             pass
