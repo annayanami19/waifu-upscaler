@@ -124,7 +124,14 @@ def build_server(port: int, bridge):
             rel = parsed.path.lstrip("/") or "index.html"
             f = UI_DIR / rel
             if f.is_file():
-                self._send(200, f.read_bytes(), MIME.get(f.suffix, "application/octet-stream"))
+                body = f.read_bytes()
+                if rel == "index.html":
+                    # Tandai halaman sebagai mode --serve agar app.js memakai
+                    # transport fetch, bukan pywebview.api (lihat app.js adapter).
+                    body = body.replace(
+                        b"<head>",
+                        b"<head><script>window.__SERVE_HTTP__=true</script>", 1)
+                self._send(200, body, MIME.get(f.suffix, "application/octet-stream"))
             else:
                 self._send(404, b'{"error": "not found"}')
 

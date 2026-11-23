@@ -4,7 +4,11 @@
 "use strict";
 
 /* ── adapter API ─────────────────────────────────────────────── */
-const HTTP_MODE = location.protocol === "http:" || location.protocol === "https:";
+/* Mode HTTP test DITANDAI server --serve lewat window.__SERVE_HTTP__
+   (disuntik saat index.html disajikan), BUKAN dari protokol URL —
+   pywebview desktop juga menyajikan UI lewat server HTTP internalnya,
+   jadi protokol http: tidak berarti mode --serve. */
+const HTTP_MODE = window.__SERVE_HTTP__ === true;
 
 async function apiCall(method, ...args) {
   if (!HTTP_MODE && window.pywebview && window.pywebview.api) {
@@ -1171,7 +1175,8 @@ $$("[data-group]").forEach((h) => h.addEventListener("click", () => {
 if (HTTP_MODE) {
   init();
 } else {
-  document.addEventListener("pywebviewready", init);
+  // pywebview men-dispatch pywebviewready pada WINDOW (bukan document)
+  window.addEventListener("pywebviewready", init);
   // fallback: bridge sudah ada sebelum event terpasang
   if (window.pywebview && window.pywebview.api) init();
 }
