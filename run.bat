@@ -30,7 +30,7 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-echo [SETUP] Memeriksa dependensi ^("Pillow, tkinterdnd2"^)...
+echo [SETUP] Memeriksa dependensi ^("Pillow, pywebview"^)...
 ".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check --no-warn-script-location -r requirements.txt
 if errorlevel 1 (
     echo [ERROR] Gagal memasang dependensi. Periksa koneksi internet, lalu jalankan lagi.

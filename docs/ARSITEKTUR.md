@@ -8,10 +8,16 @@ Untuk penggunaan harian lihat [Panduan](PANDUAN.md).
 ## Gambaran Umum
 
 ```
-┌──────────── GUI (tkinter + tkinterdnd2) ────────────┐
-│  Antrean (Treeview) · Pengaturan · Progress · Log   │
+┌─────────── UI HTML (app/ui/) di pywebview ──────────┐
+│  Daftar Gambar · Pengaturan · Footer · Log Drawer   │
 └──────────────┬──────────────────────────────────────┘
-               │  ui_q (queue.Queue)  ←── worker thread
+               │  window.pywebview.api.*  (desktop)
+               │  POST /api/<method>      (mode --serve)
+               ▼
+┌──────────── bridge.py (jembatan + worker) ──────────┐
+│  antrean, progres, unduhan, thumbnail b64, config   │
+│  event asinkron → evaluate_js / polling /api/events │
+└──────────────┬──────────────────────────────────────┘
                ▼
 ┌──────────── engines.py ─────────────────────────────┐
 │ list_models()  → pindai tools/ (sumber kebenaran)   │
@@ -19,6 +25,7 @@ Untuk penggunaan harian lihat [Panduan](PANDUAN.md).
 │ resolve_pass_scale() → skala native utk binary      │
 │ build_commands() → susun argv engine                │
 │ run_engine()   → subprocess + parse progres %       │
+│                  + watcher thread cancel instan     │
 │ downscale_png() → emulasi skala 1x-3x (Downscayl)   │
 └──────────────┬──────────────────────────────────────┘
                │ subprocess (CREATE_NO_WINDOW)
@@ -26,7 +33,7 @@ Untuk penggunaan harian lihat [Panduan](PANDUAN.md).
    tools/*/…-ncnn-vulkan.exe  (GPU via Vulkan)
 ```
 
-Prinsip: **GUI tidak pernah memanggil engine langsung**; semua eksekusi lewat `subprocess` dengan daftar argumen, sehingga tidak butuh PyTorch dan engine bisa diganti/diunduh secara independen.
+Prinsip: **UI tidak pernah memanggil engine langsung**; semua eksekusi lewat `subprocess` dengan daftar argumen, sehingga tidak butuh PyTorch dan engine bisa diganti/diunduh secara independen.
 
 ## Struktur Proyek
 
@@ -38,9 +45,12 @@ app/
 │                       kategori foto/anime, katalog model foto terpin
 ├── downloader.py   ← unduh & ekstrak zip engine; unduh model foto
 │                       (mirror lokal clone upscayl → fallback GitHub raw)
-├── gui.py          ├── seluruh UI (tkinter, ttk clam, tema gelap)
+├── bridge.py       ← jembatan UI↔Python: API untuk JS, worker antrean,
+│                       event asinkron, thumbnail/pratinjau base64
+├── ui/             ← seluruh tampilan HTML (index.html, style.css, app.js)
 ├── assets/         ← icon.ico (multi-ukuran 16–256 px) + icon.png (fallback)
-└── main.py         ← entry point (python -m app.main)
+└── main.py         ← entry point: pywebview desktop, atau --serve (HTTP uji)
+tests/               ← pytest: config, engines, bridge, server HTTP (68 test)
 scripts/
 └── make_icon.py    ← generator aset ikon (Pillow) — hasil deterministik
 ```

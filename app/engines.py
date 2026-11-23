@@ -12,6 +12,8 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -441,7 +443,13 @@ def build_commands(
 
 def run_engine(argv: list, progress_cb: Callable[[float], None],
                cancel_event=None) -> None:
-    """Jalankan satu perintah engine sambil mem-parse persentase progres."""
+    """Jalankan satu perintah engine sambil mem-parse persentase progres.
+
+    Pembatalan ditangani watcher thread terpisah yang memantau cancel_event
+    setiap 50 ms — terminate() segera dieksekusi walau engine sedang lama
+    tidak mencetak apa pun (perbaikan delay tombol Batalkan versi tkinter
+    yang dulu hanya mengecek cancel saat baris stdout baru masuk).
+    """
     try:
         proc = subprocess.Popen(
             argv,
@@ -455,6 +463,26 @@ def run_engine(argv: list, progress_cb: Callable[[float], None],
     except OSError as exc:
         raise EngineError(f"Gagal menjalankan engine: {exc}")
 
+    cancelled = threading.Event()
+
+    def _cancel_watcher() -> None:
+        while proc.poll() is None:
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled.set()
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                return
+            time.sleep(0.05)
+
+    watcher = threading.Thread(target=_cancel_watcher, daemon=True)
+    watcher.start()
+
     tail: deque = deque(maxlen=12)
     try:
         for line in proc.stdout:  # type: ignore[union-attr]
@@ -462,16 +490,16 @@ def run_engine(argv: list, progress_cb: Callable[[float], None],
             if not line:
                 continue
             tail.append(line)
-            if cancel_event is not None and cancel_event.is_set():
-                proc.terminate()
-                raise TaskCancelled()
             m = _PERCENT_RE.search(line)
             if m:
                 try:
                     progress_cb(min(99.5, float(m.group(1))))
                 except Exception:
                     pass
-        proc.wait(timeout=120)
+        try:
+            proc.wait(timeout=120)
+        except Exception:
+            pass
     finally:
         if proc.stdout is not None:
             try:
@@ -479,7 +507,7 @@ def run_engine(argv: list, progress_cb: Callable[[float], None],
             except Exception:
                 pass
 
-    if cancel_event is not None and cancel_event.is_set():
+    if cancelled.is_set():
         raise TaskCancelled()
     if proc.returncode != 0:
         msg = "\n".join(tail) or f"engine keluar dengan kode {proc.returncode}"

@@ -5,6 +5,22 @@ Semua perubahan penting pada proyek ini akan didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [2.0.0] - 2026-11-23
+
+### Diubah
+
+- **UI penuh HTML modern menggantikan Tkinter** — seluruh antarmuka ditulis ulang sebagai HTML/CSS/JS (`app/ui/`) yang dirender di jendela native via **pywebview** (WebView2 bawaan Windows — tanpa bundel browser). Tema gelap sakura dengan glassmorphism, dropdown custom ber-tema, drawer Log terpisah yang slide dari kanan, panel pratinjau sebelum/sesudah dengan slider zoom & pan, serta animasi logo & kelopak sakura yang melaju cepat saat proses berjalan. Semua fitur v1.6.0 tetap tersedia: drag & drop, 5 mode tampilan (Detail–Ekstra Besar) dengan thumbnail, checkbox + Pilih Semua + Hapus Tercentang, menu konteks klik-kanan, kategori model & Kelola model foto, emulasi skala 1x-3x, Panduan & Fitur (F1), Tentang, persist `config.json`, dan info status engine di header.
+- **`app/gui.py` (Tkinter) dihapus** — logika UI kini di `app/ui/app.js`; logika proses tetap terpisah di `app/engines.py` & `app/downloader.py` (tidak tersentuh kecuali perbaikan cancel). Dependensi `tkinterdnd2` diganti `pywebview`.
+
+### Ditambahkan
+
+- **`app/bridge.py`** — jembatan Python↔JavaScript: semua aksi UI memanggil method bridge (`window.pywebview.api.*`), event progres/log/status didorong ke UI secara asinkron. Mode `python -m app.main --serve` menjalankan UI yang sama di browser (127.0.0.1:8791) untuk pengujian — endpoint HTTP memetakan method yang identik dengan bridge desktop.
+- **Suite pengujian `tests/`** — 68 unit test pytest (positif & negatif): config, pemindaian/validasi model 3 engine, build perintah, emulasi skala, encode output, antrean end-to-end dengan engine mock, proteksi item saat proses, dedupe output, thumbnail, katalog & unduhan model foto, server HTTP. Plus checklist pengujian interaksi UI di browser.
+
+### Diperbaiki
+
+- **Delay lama saat menekan ■ Batalkan** — dulu `cancel_event` hanya dicek saat engine mengeluarkan baris stdout baru; engine yang sibuk (tanpa output) membuat pembatalan menggantung hingga puluhan detik. Kini *watcher thread* memantau event setiap 50 ms dan langsung `terminate()` (fallback `kill()`) — pembatalan terverifikasi < 5 detik pada engine yang diam total, dan UI berubah "Membatalkan…" seketika saat tombol ditekan.
+
 ## [1.6.0] - 2026-11-20
 
 ### Ditambahkan

@@ -1,0 +1,50 @@
+"""Unit test app.config — positif & negatif."""
+import json
+
+from app.config import DEFAULTS, load_config, save_config
+
+
+def test_defaults_bila_file_tidak_ada(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.CONFIG_PATH", tmp_path / "tidak_ada.json")
+    cfg = load_config()
+    assert cfg["engine"] == DEFAULTS["engine"]
+    assert cfg["scale"] == 2
+    assert cfg["format"] == "png"
+
+
+def test_baca_nilai_tersimpan(tmp_path, monkeypatch):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"scale": 3, "suffix": "_coba", "bukan_key": "x"}), encoding="utf-8")
+    monkeypatch.setattr("app.config.CONFIG_PATH", p)
+    cfg = load_config()
+    assert cfg["scale"] == 3
+    assert cfg["suffix"] == "_coba"
+    assert "bukan_key" not in cfg          # negatif: key asing diabaikan
+
+
+def test_roundtrip_save_load(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.CONFIG_PATH", tmp_path / "config.json")
+    cfg = load_config()
+    cfg["quality"] = 77
+    cfg["suffix"] = "_x"
+    save_config(cfg)
+    cfg2 = load_config()
+    assert cfg2["quality"] == 77
+    assert cfg2["suffix"] == "_x"
+
+
+def test_file_rusak_fallback_default(tmp_path, monkeypatch):
+    p = tmp_path / "config.json"
+    p.write_text("{ ini bukan json", encoding="utf-8")
+    monkeypatch.setattr("app.config.CONFIG_PATH", p)
+    cfg = load_config()
+    assert cfg["scale"] == 2   # fallback default, tidak crash
+
+
+def test_save_tidak_ikut_key_asing(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.CONFIG_PATH", tmp_path / "config.json")
+    cfg = load_config()
+    cfg["key_palsu"] = 123
+    save_config(cfg)
+    saved = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    assert "key_palsu" not in saved
