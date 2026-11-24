@@ -379,6 +379,10 @@ function renderList() {
         <span class="name" title="${esc(p)}">${esc(it.name)}</span>
         <span class="status-cell"><span class="badge ${tone}">${badgeTxt}</span></span>
         <span class="imginfo">${esc(it.size)}</span>
+        <span class="row-actions">
+          <button class="mini" data-open="${esc(p)}" title="Buka file (aplikasi default Windows)">↗</button>
+          ${done ? `<button class="mini" data-preview="${esc(p)}" title="Pratinjau sebelum/sesudah">🖼</button>` : ""}
+        </span>
       </div>`;
     }
     const showInfo = S.viewMode === "large" || S.viewMode === "xlarge";
@@ -396,6 +400,7 @@ function renderList() {
         ${done ? `<span class="peek" data-preview="${esc(p)}" title="Pratinjau sebelum/sesudah">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
         </span>` : ""}
+        <span class="peek" data-open="${esc(p)}" title="Buka file (aplikasi default Windows)">↗</span>
       </div>
       <div class="progress-mini" data-mini="${esc(p)}" style="width:${it.status === "Memproses" ? "40%" : "0"}"></div>
     </div>`;
@@ -438,12 +443,12 @@ function bindItemEvents() {
   $$("#grid .thumb").forEach((el) => {
     const path = el.dataset.path;
     el.addEventListener("click", (e) => {
-      if (e.target.closest("[data-check]") || e.target.closest("[data-preview]")) return;
+      if (e.target.closest("[data-check]") || e.target.closest("[data-preview]") || e.target.closest("[data-open]")) return;
       S.selected = (S.selected === path) ? null : path;
       $$("#grid .thumb").forEach((x) => x.classList.toggle("selected", x.dataset.path === S.selected));
     });
     el.addEventListener("dblclick", (e) => {
-      if (e.target.closest("[data-check]") || e.target.closest("[data-preview]")) return;
+      if (e.target.closest("[data-check]") || e.target.closest("[data-preview]") || e.target.closest("[data-open]")) return;
       const it = S.items.get(path);
       if (!it) return;
       if (it.out) openPreview(path, it.out);
@@ -468,6 +473,11 @@ function bindItemEvents() {
     e.stopPropagation();
     const it = S.items.get(el.dataset.preview);
     if (it?.out) openPreview(el.dataset.preview, it.out);
+  }));
+  $$("#grid [data-open]").forEach((el) => el.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const r = await apiCall("open_path", el.dataset.open);
+    if (r.error) toast(r.error, "err");
   }));
 }
 
@@ -517,6 +527,8 @@ function openCtx(x, y, path) {
     <button data-c="checksel">${anyChecked ? "☐ Lepas semua centang" : "☑ Centang semua"}</button>
     <div class="sep"></div>
     <button data-c="preview" ${it.out ? "" : "disabled"}>🖼 Lihat pratinjau sebelum/sesudah</button>
+    <button data-c="opensrcfile">↗ Buka file asal (aplikasi default)</button>
+    <button data-c="openoutfile" ${it.out ? "" : "disabled"}>↗ Buka file hasil (aplikasi default)</button>
     <button data-c="openout" ${it.out ? "" : "disabled"}>📂 Buka lokasi hasil</button>
     <button data-c="opensrc">📁 Buka lokasi asal</button>
     <div class="sep"></div>
@@ -535,6 +547,12 @@ function openCtx(x, y, path) {
       renderList();
     } else if (act === "preview" && it.out) {
       openPreview(ctxPath, it.out);
+    } else if (act === "opensrcfile") {
+      const r = await apiCall("open_path", ctxPath);
+      if (r.error) toast(r.error, "err");
+    } else if (act === "openoutfile" && it.out) {
+      const r = await apiCall("open_path", it.out);
+      if (r.error) toast(r.error, "err");
     } else if (act === "openout" && it.out) {
       const r = await apiCall("reveal", it.out);
       if (r.error) toast(r.error, "err");
@@ -982,12 +1000,20 @@ async function pollEvents() {
 if (HTTP_MODE) pollEvents();
 
 /* ── pratinjau ───────────────────────────────────────────────── */
+/* Mode pembanding (standar UI diff gambar, hasil riset Context7+WebSearch):
+   Tunggal = satu gambar (radio Sesudah/Sebelum) · Geser = wipe clip-path dgn
+   pembatas yg bisa digeser · Baur = onion-skin (opasitas sesudah) ·
+   Beda = piksel sama menjadi hitam (mix-blend-mode difference). */
+let pvMode = "single";
+let pvWipe = 50;   // % posisi pembatas mode Geser
+let pvFade = 50;   // % opasitas gambar sesudah mode Baur
+
 async function openPreview(srcPath, outPath) {
   openModal("previewModal");
   $("#pvInfo").textContent = "Memuat…";
-  $("#pvZoomLbl").textContent = "Fit";
-  $("#pvZoom").value = 100;
   $("#pvAfter").checked = true;
+  $("#pvImg").src = "";
+  $("#pvImgB").src = "";
   const [b, a] = await Promise.all([
     apiCall("read_image_b64", srcPath, 2400),
     apiCall("read_image_b64", outPath, 2400),
@@ -1007,56 +1033,114 @@ async function openPreview(srcPath, outPath) {
     `${b.width}×${b.height} → ${a.width}×${a.height} · ${(a.width * a.height / Math.max(1, b.width * b.height)).toFixed(1)}× piksel`;
 }
 
-function pvCurrent() {
-  return $("#pvBefore").checked ? S.preview?.before : S.preview?.after;
+function setPvMode(m) {
+  pvMode = ["single", "wipe", "fade", "diff"].includes(m) ? m : "single";
+  const stack = $("#pvStack");
+  stack.classList.remove("pv-mode-single", "pv-mode-wipe", "pv-mode-fade", "pv-mode-diff");
+  stack.classList.add("pv-mode-" + pvMode);
+  $$("#pvModeSeg button").forEach((b) => b.classList.toggle("active", b.dataset.mode === pvMode));
+  $("#pvFadeWrap").classList.toggle("hidden", pvMode !== "fade");
+  applyPvCompare();
+}
+
+function applyPvCompare() {
+  const stack = $("#pvStack");
+  stack.style.setProperty("--pv-wipe", pvWipe + "%");   // butuh satuan % (clip-path/left)
+  stack.style.setProperty("--pv-fade", pvFade);         // TANPA satuan: calc(50/100)=0.5
+  const div = $("#pvDivider");
+  div.style.left = pvWipe + "%";
+  div.setAttribute("aria-valuenow", Math.round(pvWipe));
+}
+
+function setPvZoomUI(pct, isFit) {
+  // Thumb slider HARUS mencerminkan zoom sebenarnya — termasuk saat Fit
+  // (dulu label "Fit" tapi thumb tertinggal di 100 → posisi tidak sesuai titik).
+  pct = Math.min(400, Math.max(10, Math.round(pct || 100)));
+  $("#pvZoom").value = pct;
+  $("#pvZoomLbl").textContent = isFit ? "Fit" : pct + "%";
+  $("#pvZoom").style.setProperty("--fill", ((pct - 10) / 390 * 100) + "%");
 }
 
 function renderPreview() {
   const img = $("#pvImg");
-  const data = pvCurrent();
-  if (!S.preview || !data) return;
-  img.src = data.b64;
-  img.dataset.iw = data.width;
-  img.dataset.ih = data.height;
+  const imgB = $("#pvImgB");
+  if (!S.preview) return;
+  const side = $("#pvBefore").checked ? "before" : "after";
+  img.src = S.preview[side].b64;
+  img.dataset.iw = S.preview[side].width;
+  img.dataset.ih = S.preview[side].height;
+  imgB.src = S.preview.before.b64;
+  imgB.dataset.iw = S.preview.before.width;
+  imgB.dataset.ih = S.preview.before.height;
   applyPvZoom();
+  applyPvCompare();
 }
 
 function applyPvZoom() {
+  // Ukur lebar/tinggi STACK (kedua gambar menumpuk di dalamnya); kembalikan
+  // persen yang benar-benar dipakai untuk sinkronisasi thumb slider.
+  const stack = $("#pvStack");
   const img = $("#pvImg");
   const body = $("#pvBody");
-  if (!S.preview || !img.dataset.iw) return;
+  if (!S.preview || !img.dataset.iw) return 100;
   const iw = parseFloat(img.dataset.iw), ih = parseFloat(img.dataset.ih);
   const fitScale = Math.min(body.clientWidth / iw, body.clientHeight / ih, 1);
   const isFit = $("#pvZoomLbl").textContent === "Fit";
   const scale = isFit ? fitScale : parseInt($("#pvZoom").value, 10) / 100;
-  img.style.width = (iw * scale) + "px";
-  img.style.height = (ih * scale) + "px";
+  stack.style.width = (iw * scale) + "px";
+  stack.style.height = (ih * scale) + "px";
+  return Math.round(scale * 100);
 }
 
 function bindPreview() {
-  $("#pvAfter").addEventListener("change", () => { $("#pvZoomLbl").textContent = "Fit"; $("#pvZoom").value = 100; renderPreview(); });
-  $("#pvBefore").addEventListener("change", () => { $("#pvZoomLbl").textContent = "Fit"; $("#pvZoom").value = 100; renderPreview(); });
-  $("#pvFit").addEventListener("click", () => { $("#pvZoomLbl").textContent = "Fit"; $("#pvZoom").value = 100; applyPvZoom(); });
+  const resetToFit = () => { renderPreview(); setPvZoomUI(applyPvZoom(), true); };
+  $("#pvAfter").addEventListener("change", resetToFit);
+  $("#pvBefore").addEventListener("change", resetToFit);
+  $("#pvFit").addEventListener("click", resetToFit);
   $("#pvZoom").addEventListener("input", () => {
-    $("#pvZoomLbl").textContent = $("#pvZoom").value + "%";
-    $("#pvZoom").style.setProperty("--fill", (($("#pvZoom").value - 10) / 390 * 100) + "%");
+    setPvZoomUI(parseInt($("#pvZoom").value, 10), false);
     applyPvZoom();
+  });
+  $$("#pvModeSeg button").forEach((b) => b.addEventListener("click", () => setPvMode(b.dataset.mode)));
+  $("#pvFade").addEventListener("input", () => {
+    pvFade = parseInt($("#pvFade").value, 10);
+    applyPvCompare();
+  });
+  // pembatas mode Geser: drag (pointer capture) + keyboard panah
+  const div = $("#pvDivider");
+  div.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    div.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const r = $("#pvStack").getBoundingClientRect();
+      if (!r.width) return;
+      pvWipe = Math.min(100, Math.max(0, (ev.clientX - r.left) / r.width * 100));
+      applyPvCompare();
+    };
+    const up = () => div.removeEventListener("pointermove", move);
+    div.addEventListener("pointermove", move);
+    div.addEventListener("pointerup", up, { once: true });
+    div.addEventListener("pointercancel", up, { once: true });
+  });
+  div.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") { pvWipe = Math.max(0, pvWipe - 2); applyPvCompare(); e.preventDefault(); }
+    else if (e.key === "ArrowRight") { pvWipe = Math.min(100, pvWipe + 2); applyPvCompare(); e.preventDefault(); }
   });
   const body = $("#pvBody");
   body.addEventListener("wheel", (e) => {
     if (e.ctrlKey) {
       e.preventDefault();
-      const cur = $("#pvZoomLbl").textContent === "Fit"
-        ? 100 : parseInt($("#pvZoom").value, 10);
+      // thumb kini selalu mencerminkan zoom sebenarnya — mulai dari nilai thumb
+      const cur = parseInt($("#pvZoom").value, 10);
       const nv = Math.min(400, Math.max(10, cur + (e.deltaY < 0 ? 10 : -10)));
-      $("#pvZoom").value = nv;
-      $("#pvZoomLbl").textContent = nv + "%";
+      setPvZoomUI(nv, false);
       applyPvZoom();
     }
   }, { passive: false });
   // pan drag
   let panning = false, sx = 0, sy = 0, sl = 0, st = 0;
   body.addEventListener("mousedown", (e) => {
+    if (e.target.closest("#pvDivider")) return;  // drag pembatas ≠ pan
     panning = true; sx = e.clientX; sy = e.clientY;
     sl = body.scrollLeft; st = body.scrollTop;
     body.classList.add("panning");
@@ -1072,6 +1156,12 @@ function bindPreview() {
   });
   $("#pvOpenSource").addEventListener("click", async () => {
     if (S.preview) { const r = await apiCall("reveal", S.preview.srcPath); if (r.error) toast(r.error, "err"); }
+  });
+  $("#pvOpenResultFile").addEventListener("click", async () => {
+    if (S.preview) { const r = await apiCall("open_path", S.preview.outPath); if (r.error) toast(r.error, "err"); }
+  });
+  $("#pvOpenSourceFile").addEventListener("click", async () => {
+    if (S.preview) { const r = await apiCall("open_path", S.preview.srcPath); if (r.error) toast(r.error, "err"); }
   });
 }
 

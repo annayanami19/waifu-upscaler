@@ -655,6 +655,21 @@ class Bridge:
         except Exception as e:
             return {"error": f"Tidak bisa membuka lokasi: {e}"}
 
+    def open_path(self, path: str) -> dict:
+        """Buka file dengan aplikasi default Windows (asosiasi ekstensi).
+
+        os.startfile = ShellExecuteW: persis klik-ganda di Explorer —
+        .png → Photos (atau viewer default), kembali seketika tanpa menunggu.
+        """
+        p = Path(path)
+        if not p.is_file():
+            return {"error": f"File tidak ditemukan: {p}"}
+        try:
+            os.startfile(str(p))  # noqa: S606 — Windows only, sesuai target aplikasi
+            return {"ok": True}
+        except OSError as e:
+            return {"error": f"Tidak ada aplikasi default untuk file ini: {e}"}
+
     def open_output_folder(self, silent: bool = False) -> dict:
         base = str(self.cfg.get("output_dir") or "").strip()
         target = Path(base) if base and self.cfg.get("output_mode") == "custom" else OUTPUT_DIR

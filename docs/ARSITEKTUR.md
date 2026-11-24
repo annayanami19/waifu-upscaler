@@ -50,7 +50,7 @@ app/
 ├── ui/             ← seluruh tampilan HTML (index.html, style.css, app.js)
 ├── assets/         ← icon.ico (multi-ukuran 16–256 px) + icon.png (fallback)
 └── main.py         ← entry point: pywebview desktop, atau --serve (HTTP uji)
-tests/               ← pytest: config, engines, bridge, server HTTP (68 test)
+tests/               ← pytest: config, engines, bridge, server HTTP (71 test)
 scripts/
 └── make_icon.py    ← generator aset ikon (Pillow) — hasil deterministik
 ```

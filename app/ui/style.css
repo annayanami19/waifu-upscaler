@@ -686,6 +686,48 @@ footer { padding: 12px 16px; }
 .preview-body img { max-width: none; display: block; transform-origin: 0 0; }
 .preview-hint { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); font-size: 12.5px; padding: 20px; text-align: center; }
 
+/* pembanding sebelum/sesudah — 4 mode (Tunggal/Geser/Baur/Beda).
+   Kedua gambar ditumpuk persis di #pvStack; zoom mengatur ukuran stack. */
+#pvStack { position: relative; }
+#pvStack > img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; }
+#pvImgB { display: none; }
+.pv-mode-wipe #pvImgB, .pv-mode-fade #pvImgB, .pv-mode-diff #pvImgB { display: block; }
+.pv-mode-wipe #pvImg { clip-path: inset(0 calc(100% - var(--pv-wipe, 50%)) 0 0); }
+.pv-mode-fade #pvImg { opacity: calc(var(--pv-fade, 50) / 100); }
+.pv-mode-diff #pvImg { mix-blend-mode: difference; }
+#pvDivider {
+  display: none; position: absolute; top: 0; bottom: 0; left: var(--pv-wipe, 50%);
+  width: 3px; transform: translateX(-50%);
+  background: var(--accent); cursor: ew-resize; touch-action: none;
+}
+.pv-mode-wipe #pvDivider { display: block; }
+.pv-handle {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); border: 2px solid #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.pv-handle::before {
+  content: "↔"; color: #fff; font-size: 13px;
+  position: absolute; inset: 0; display: grid; place-items: center;
+}
+#pvDivider:focus-visible { outline: 2px solid #fff; }
+.pv-tag {
+  display: none; position: absolute; top: 10px;
+  font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55); color: #fff; pointer-events: none;
+}
+.pv-tag-l { left: 10px; }
+.pv-tag-r { right: 10px; }
+.pv-mode-wipe .pv-tag { display: inline-block; }
+.row-actions { display: inline-flex; gap: 5px; margin-left: auto; }
+.row-actions .mini {
+  border: 1px solid var(--border); background: var(--panel2); color: var(--text-2);
+  border-radius: 7px; width: 26px; height: 24px; cursor: pointer; font-size: 12px;
+  display: inline-grid; place-items: center;
+}
+.row-actions .mini:hover { color: var(--accent); border-color: var(--accent); }
+
 /* panduan */
 .panduan-toolbar {
   display: flex; align-items: center; gap: 10px;

@@ -95,6 +95,14 @@ def test_api_events(server_url):
     assert all(e["seq"] > seq_terakhir for e in ev2["events"])
 
 
+def test_open_path_via_http(server_url, sample_images, monkeypatch):
+    import app.bridge as bridge_mod
+    monkeypatch.setattr(bridge_mod.os, "startfile", lambda p: None)
+    code, r = post(server_url + "/api/open_path",
+                   {"args": [str(sample_images / "a.png")]})
+    assert code == 200 and r == {"ok": True}
+
+
 def test_full_flow_via_http(server_url, sample_images):
     """Alur lengkap via HTTP: add → list → check → clear."""
     code, r = post(server_url + "/api/add_paths",

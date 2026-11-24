@@ -348,6 +348,19 @@ def test_reveal_tidak_ada(bridge):
     assert "error" in bridge.reveal("Z:/tak/ada.png")
 
 
+def test_open_path_sukses(bridge, sample_images, monkeypatch):
+    import app.bridge as bridge_mod
+    opened = []
+    monkeypatch.setattr(bridge_mod.os, "startfile", lambda p: opened.append(p))
+    r = bridge.open_path(str(sample_images / "a.png"))
+    assert r == {"ok": True}
+    assert len(opened) == 1 and opened[0].endswith("a.png")
+
+
+def test_open_path_tidak_ada(bridge):
+    assert "error" in bridge.open_path("Z:/tak/ada.png")
+
+
 def test_save_config_dan_drain_events(bridge):
     r = bridge.save_config({"quality": 55, "suffix": "_q"})
     assert r["ok"]

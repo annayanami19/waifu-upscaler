@@ -258,6 +258,16 @@
     <div class="preview-toolbar">
       <label class="radio"><input type="radio" name="pvSel" id="pvAfter" value="after" checked> Sesudah</label>
       <label class="radio"><input type="radio" name="pvSel" id="pvBefore" value="before"> Sebelum</label>
+      <div class="seg" id="pvModeSeg" title="Mode perbandingan">
+        <button data-mode="single" class="active">Tunggal</button>
+        <button data-mode="wipe">Geser</button>
+        <button data-mode="fade">Baur</button>
+        <button data-mode="diff">Beda</button>
+      </div>
+      <span id="pvFadeWrap" class="hidden">
+        <span class="muted small">Opasitas</span>
+        <input type="range" id="pvFade" min="0" max="100" value="50" style="width:110px">
+      </span>
       <button class="btn ghost" id="pvFit">Fit</button>
       <span class="muted small">Zoom</span>
       <input type="range" id="pvZoom" class="grow" min="10" max="400" value="100">
@@ -266,11 +276,20 @@
       <span class="muted small" id="pvInfo"></span>
     </div>
     <div class="preview-body" id="pvBody">
-      <img id="pvImg" alt="pratinjau">
+      <div id="pvStack" class="pv-mode-single">
+        <img id="pvImgB" alt="sebelum" draggable="false">
+        <img id="pvImg" alt="pratinjau" draggable="false">
+        <div id="pvDivider" role="slider" tabindex="0" aria-label="Posisi pembatas gambar sesudah"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="pv-handle"></span></div>
+        <span class="pv-tag pv-tag-l">Sebelum</span>
+        <span class="pv-tag pv-tag-r">Sesudah</span>
+      </div>
     </div>
     <div class="modal-foot">
       <span class="muted small">Ctrl+scroll zoom · drag pan · Esc tutup</span>
       <span class="spacer"></span>
+      <button class="btn ghost" id="pvOpenSourceFile" title="Buka file asal dengan aplikasi default Windows">🖼 Buka file asal</button>
+      <button class="btn ghost" id="pvOpenResultFile" title="Buka file hasil dengan aplikasi default Windows">🖼 Buka file hasil</button>
       <button class="btn ghost" id="pvOpenResult">📂 Buka lokasi hasil</button>
       <button class="btn ghost" id="pvOpenSource">📁 Buka lokasi asal</button>
     </div>
