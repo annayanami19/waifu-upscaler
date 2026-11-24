@@ -232,7 +232,7 @@ function restoreSettings() {
   $("#chkSubfolders").checked = !!c.subfolders;
   $("#chkAutoOpen").checked = !!c.auto_open;
   S.viewMode = c.view_mode || "detail";
-  S.engineKey = c.engine || "waifu2x";
+  S.engineKey = c.engine || "";   // kosong = belum dipilih → tampil "Pilih engine…"
   S.scale = int(c.scale, 2);
   S.denoise = int(c.denoise, 0);
   S.gpuId = c.gpu || "auto";
@@ -244,6 +244,26 @@ function restoreSettings() {
   setDDVal($("#ddTile"), displayTileLabel(tile));
   $("#ddTile").dataset.value = String(tile);
   updateOutMode();
+  applyEngineSelectionUI();
+}
+
+/* Sinkron tampilan panel sesuai state engine: label tombol tidak pernah
+   boleh tertinggal "…" default HTML (dulu label hanya diset di selectEngine,
+   jadi saat load selalu "…" walau engine sudah dipilih dari config), dan
+   komponen di bawah engine (Kategori/Model/Skala/Denoise) baru tampil
+   SETELAH engine dipilih. */
+function applyEngineSelectionUI() {
+  const dd = $("#ddEngine");
+  const empty = !S.engineKey;
+  dd.classList.toggle("ph", empty);
+  const eng = S.engines.find((e) => e.key === S.engineKey);
+  setDDVal(dd, empty ? "Pilih engine…" : (eng ? eng.label : S.engineKey));
+  const note = $("#engineNote");
+  if (!empty && eng?.note) { note.textContent = eng.note; note.classList.remove("hidden"); }
+  else note.classList.add("hidden");
+  ["catField", "modelField", "scaleField", "denoiseField"].forEach((id) =>
+    $("#" + id).classList.toggle("hidden", empty));
+  if (empty) { S.models = []; S.modelId = null; }
 }
 
 function int(v, d) { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; }
@@ -687,16 +707,14 @@ function currentModel() { return S.models.find((m) => m.id === S.modelId); }
 
 async function selectEngine(key) {
   S.engineKey = key;
-  const eng = S.engines.find((e) => e.key === key);
-  setDDVal($("#ddEngine"), eng ? eng.label : key);
-  const note = $("#engineNote");
-  if (eng?.note) { note.textContent = eng.note; note.classList.remove("hidden"); }
-  else note.classList.add("hidden");
+  applyEngineSelectionUI();          // label + tampilkan komponen di bawahnya
+  apiCall("save_config", { engine: key });   // pilihan teringat walau belum mulai proses
   await refreshEngineModels(true);
   refreshGpus(key);
 }
 
 async function refreshEngineModels(restoreFromCfg = false) {
+  if (!S.engineKey) { S.models = []; S.modelId = null; return; }   // belum pilih engine
   const cat = S.cfg.model_category || "semua";
   setChecked$("catSeg", "data-cat", cat);
   const r = await apiCall("engine_models", S.engineKey, cat);
@@ -774,6 +792,7 @@ function applyDenoise(d) {
 }
 
 function refreshGpus(engineKey) {
+  if (!engineKey) return;   // belum pilih engine → biarkan default "Auto"
   apiCall("gpu_options", engineKey).then((r) => {
     if (r.error) return;
     if (r.options?.length) applyGpuOptions(r.options);
@@ -802,6 +821,7 @@ function bindFooter() {
 
 async function startQueue() {
   if (S.running) return;
+  if (!S.engineKey) return toast("Pilih engine dulu di panel Pengaturan.", "warn");
   const cfg = gatherConfig();
   const r = await apiCall("start_queue", cfg);
   if (r.error) {

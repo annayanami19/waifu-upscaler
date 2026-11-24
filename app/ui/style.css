@@ -438,6 +438,8 @@ header {
 }
 .dd-btn:hover { border-color: rgba(255,255,255,0.28); }
 .dd.open .dd-btn { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(244,114,182,0.15); }
+/* state "belum dipilih" (mis. engine) — teks placeholder tampak redup */
+.dd.ph .dd-val { color: var(--text-3); font-style: italic; }
 .dd-caret {
   flex-shrink: 0;
   width: 7px; height: 7px;
