@@ -655,8 +655,7 @@ function bindSettings() {
   }));
   $("#qualitySlider").addEventListener("input", () => {
     $("#qualityVal").textContent = $("#qualitySlider").value;
-    $("#qualitySlider").style.setProperty("--fill",
-      (($("#qualitySlider").value - 40) / 60 * 100) + "%");
+    $("#qualitySlider").style.setProperty("--fill", sliderFill($("#qualitySlider")));
     S.cfg.quality = parseInt($("#qualitySlider").value, 10);
   });
   // output mode
@@ -674,6 +673,7 @@ function updateQualityRow() {
   const q = S.cfg.format === "png";
   $("#qualityRow").style.opacity = q ? "0.45" : "1";
   $("#qualitySlider").disabled = q;
+  $("#qualitySlider").style.setProperty("--fill", sliderFill($("#qualitySlider")));
 }
 
 function updateOutMode() {
@@ -769,13 +769,9 @@ function applyDenoise(d) {
   }
   S.denoise = d;
   $("#denoiseSlider").value = d;
-  const fill = levels.length ? ((d - sliderMin()) / Math.max(1, sliderMax() - sliderMin()) * 100) : 0;
-  $("#denoiseSlider").style.setProperty("--fill", fill + "%");
+  $("#denoiseSlider").style.setProperty("--fill", sliderFill($("#denoiseSlider")));
   $("#denoiseVal").textContent = S.denLabels[d] ?? String(d);
 }
-
-function sliderMin() { return parseInt($("#denoiseSlider").min || "-1", 10); }
-function sliderMax() { return parseInt($("#denoiseSlider").max || "3", 10); }
 
 function refreshGpus(engineKey) {
   apiCall("gpu_options", engineKey).then((r) => {
@@ -1029,6 +1025,10 @@ async function openPreview(srcPath, outPath) {
     name: it?.name || srcPath,
   };
   renderPreview();
+  // Buka pratinjau = Fit: label, thumb, DAN garis isian slider zoom selaras
+  // sejak awal (dulu thumb tertinggal di nilai default HTML 100 → titik
+  // tidak sesuai hanya saat pertama dibuka).
+  setPvZoomUI(applyPvZoom(), true);
   $("#pvInfo").textContent =
     `${b.width}×${b.height} → ${a.width}×${a.height} · ${(a.width * a.height / Math.max(1, b.width * b.height)).toFixed(1)}× piksel`;
 }
@@ -1047,9 +1047,21 @@ function applyPvCompare() {
   const stack = $("#pvStack");
   stack.style.setProperty("--pv-wipe", pvWipe + "%");   // butuh satuan % (clip-path/left)
   stack.style.setProperty("--pv-fade", pvFade);         // TANPA satuan: calc(50/100)=0.5
+  $("#pvFade").style.setProperty("--fill", sliderFill($("#pvFade")));
   const div = $("#pvDivider");
   div.style.left = pvWipe + "%";
   div.setAttribute("aria-valuenow", Math.round(pvWipe));
+}
+
+function sliderFill(el) {
+  // Posisi warna-stop gradient = pusat THUMB, bukan persen track mentah:
+  // thumb berjalan di (lebar − 15px), bukan lebar penuh, jadi stop harus
+  // digeser (0.5 − pct/100) × 15px — pola baku slider isian (CSS-Tricks).
+  // Tanpa kompensasi ini garis pink selalu meleset dari titik thumb
+  // (kecuali tepat di 50% di mana offsetnya nol).
+  const min = parseFloat(el.min || "0"), max = parseFloat(el.max || "100");
+  const pct = (parseFloat(el.value) - min) / Math.max(1e-9, max - min) * 100;
+  return `calc(${pct.toFixed(2)}% + ${((0.5 - pct / 100) * 15).toFixed(2)}px)`;
 }
 
 function setPvZoomUI(pct, isFit) {
@@ -1058,7 +1070,7 @@ function setPvZoomUI(pct, isFit) {
   pct = Math.min(400, Math.max(10, Math.round(pct || 100)));
   $("#pvZoom").value = pct;
   $("#pvZoomLbl").textContent = isFit ? "Fit" : pct + "%";
-  $("#pvZoom").style.setProperty("--fill", ((pct - 10) / 390 * 100) + "%");
+  $("#pvZoom").style.setProperty("--fill", sliderFill($("#pvZoom")));
 }
 
 function renderPreview() {
