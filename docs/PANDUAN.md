@@ -19,12 +19,14 @@ Untuk ringkasan singkat lihat [README](../README.md); untuk riwayat versi lihat 
 - 🔄 **Opsi model otomatis**: model/skala/denoise yang tampil di UI dipindai dari file model asli di `tools/`, jadi kombinasi yang tidak ada tidak akan pernah ditawarkan.
 - 🧑‍🎤 **Kategori model** (dropdown *Kategori*): filter daftar model jadi **Semua / Anime / Foto** — model foto real manusia langsung kelihatan tanpa menabur daftar anime.
 - 📥 **Kelola model foto** (tombol *Kelola foto…*): unduh model foto ncnn tambahan (Upscayl Lite ±2,4 MB, Upscayl Standard ±33 MB) yang berjalan di engine Real-ESRGAN bawaan; file diambil dari clone upscayl lokal bila ada, selain itu GitHub (commit ter-pin). Model siap otomatis muncul di dropdown.
-- 🎚️ **Emulasi skala 1x-3x** untuk model fixed-4x ala Upscayl: upscale native 4x lalu diturunkan LANCZOS — dropdown skala model 4x menawarkan 1x-4x lengkap.
+- 🎚️ **Emulasi skala 1x-3x** untuk model fixed-4x ala Upscayl: upscale native 4x lalu diturunkan LANCZOS — dropdown skala model 4x menawarkan 1x-4x lengkap. Keluarga Swin juga: `SwinUNet art` punya checkpoint native 1x (denoise saja), 2x, dan 4x — skala 3x dijalankan 4x lalu diturunkan.
 - 🧯 **Preflight**: kombinasi divalidasi saat menekan Mulai — kalau bermasalah, muncul dialog penjelasan alih-alih gagal diam-diam per file.
 - 🎚️ **Denoise tersinkron per skala**: saat ganti skala, slider otomatis menyesuaikan level yang tersedia.
-- 🧱 **Ukuran tile**: VRAM kecil → pilih 64/128; Auto mengikuti ukuran gambar.
-- 🧪 **Mode TTA**: hasil sedikit lebih bagus, ±2× lebih lambat.
-- 🖥️ **Pilihan GPU**: terdeteksi otomatis; tersedia mode CPU (sangat lambat).
+- 🌸 **Engine Waifu2x Baru (Swin/ONNX)**: model generasi baru dari unlimited.waifu2x.net — `SwinUNet art` / `foto` / `art scan` / `v3 art`. Denoise dipilih lewat slider biasa (0–3, dipetakan ke checkpoint `-n{N}`), GPU via WebGPU (iGPU & GPU diskrit), fallback CPU otomatis.
+- 🧱 **Ukuran tile**: VRAM kecil → pilih 64/128; Auto mengikuti ukuran gambar (juga dipakai runner Swin).
+- 🧪 **Mode TTA 0/2/4** (dropdown): Mati · Flip ensemble (±2× waktu) · Ensemble penuh (≈8× internal) — paritas situs unlimited.waifu2x.net.
+- 🫥 **Alpha channel Auto/Disable**: Auto meng-upscale transparansi lewat model (hanya gambar PNG/WebP transparan, ±2× waktu — tepi alpha lebih bersih); Disable tercepat (alpha bicubic). Output JPG selalu melewati pass alpha.
+- 🖥️ **Pilihan GPU**: engine ncnn — terdeteksi otomatis, ada mode CPU darurat (sangat lambat). Engine Swin — **WebGPU**: iGPU & GPU diskrit terdeteksi, Auto memilih yang diskrit dulu, gagal apa pun jatuh ke CPU.
 - 📊 Progres keseluruhan antrean, statistik, tombol **Batalkan** kapan saja.
 - ☑️ **Checkbox per gambar**: tandai beberapa gambar (atau **Pilih Semua** / klik header kolom ☐) lalu tekan **🗑 Hapus Tercentang** untuk menghapus sekaligus. Tombol **🧹 Bersihkan Daftar** mengosongkan seluruh antrean, **🧹 Bersihkan Log** mengosongkan panel log. Gambar yang sedang diproses selalu dilindungi dari penghapusan.
 - 🖼️ Pratinjau sebelum/sesudah: zoom Ctrl+scroll, pan, tombol Fit.
@@ -41,6 +43,10 @@ Filter dropdown **Kategori** jadi **Foto** untuk menyembunyikan model anime dan 
 
 | Jenis gambar | Engine | Model | Skala | Catatan |
 |---|---|---|---|---|
+| Anime / ilustrasi (generasi baru) | **Waifu2x Baru (Swin)** | **SwinUNet art** | 1x/2x/4x | 1x = denoise saja; 3x diemulasi; denoise 0–3 via slider |
+| Anime scan / manga | **Waifu2x Baru (Swin)** | **SwinUNet art scan** | 4x | Khusus materi scan; skala 1x-3x diemulasi |
+| Foto (generasi baru) | **Waifu2x Baru (Swin)** | **SwinUNet foto** | 4x | Model foto swin_unet; skala 1x-3x diemulasi |
+| Anime (v3 · ringan) | **Waifu2x Baru (Swin)** | **SwinUNet v3 art** | 1x/2x | v3 hanya punya checkpoint 1x & 2x |
 | Anime / ilustrasi (terbaik) | Waifu2x | CUNET · kualitas terbaik | 1x/2x/4x | Denoise 1–2 untuk JPEG ber-noise |
 | Anime / ilustrasi (cepat) | Waifu2x | UPCONV7 anime | 2x/4x | Paling responsif |
 | Anime tajam | Real-CUGAN | SE / PRO | 2x–4x | **Khusus anime** — kurang cocok untuk foto |
@@ -50,7 +56,7 @@ Filter dropdown **Kategori** jadi **Foto** untuk menyembunyikan model anime dan 
 | **Foto (cepat & ringan)** | **Real-ESRGAN** | **Upscayl Lite · foto cepat** | 1x–4x | Cukup 2,4 MB; paling responsif untuk kualitas sekelasnya |
 | **Foto (cepat)** | **Waifu2x** | **UPCONV7 foto** | 2x/4x | Varian foto waifu2x |
 
-> Baris **Upscayl Standard / Lite** perlu diunduh dulu lewat tombol **Kelola foto…** di panel *Engine & Kualitas*. Tiga model lainnya sudah tersedia setelah engine terunduh — tidak perlu unduhan tambahan.
+> Baris **Upscayl Standard / Lite** perlu diunduh dulu lewat tombol **Kelola foto…** di panel *Engine & Kualitas*. Model engine lainnya tersedia setelah engine terunduh — tidak perlu unduhan tambahan. **Model Swin** (±624 MB) tidak ikut repo/unduhan otomatis — ekspor sekali lokal via `scripts/convert_swin_unet.py setup` + `scripts/export_swin_onnx.py` (lihat [Arsitektur](ARSITEKTUR.md)).
 
 ## 📁 Format File
 
@@ -68,11 +74,13 @@ Filter dropdown **Kategori** jadi **Foto** untuk menyembunyikan model anime dan 
 
 | Masalah | Solusi |
 |---|---|
-| "Vulkan tidak tersedia" / engine langsung gagal | Perbarui driver GPU (NVIDIA/AMD/Intel). Darurat: pilih `CPU (-1)` di dropdown GPU (sangat lambat). |
+| "Vulkan tidak tersedia" / engine langsung gagal | Perbarui driver GPU (NVIDIA/AMD/Intel). Darurat: pilih `CPU (-1)` di dropdown GPU (sangat lambat), atau pakai **Waifu2x Baru (Swin)** yang tidak butuh Vulkan. |
 | Dialog "Kombinasi tidak tersedia" | Skala/denoise tidak punya file model — pilih kombinasi lain; UI memang hanya menampilkan yang valid. |
-| Drag & drop tidak jalan | Pastikan `tkinterdnd2` terpasang — jalankan lewat `run.bat` (memasang otomatis dari `requirements.txt`). |
+| Drag & drop tidak jalan | Jalankan lewat `run.bat` (GUI berbasis pywebview, butuh **WebView2 Runtime** yang sudah ada di Windows 10/11). |
+| Engine Swin tidak kepakai GPU | Dropdown GPU: biarkan **Auto (WebGPU → CPU)** atau pilih device tertentu. Pastikan alur unduhan engine Swin sudah dijalankan (memasang onnxruntime + plugin WebGPU); tanpa GPU yang kompatibel → otomatis CPU. |
+| Dropdown Model Swin kosong / model tidak muncul | Model Swin (±624 MB) tidak ikut unduhan otomatis — ekspor lokal via `scripts/convert_swin_unet.py setup` + `scripts/export_swin_onnx.py`. |
 | Engine diunduh ulang terus? | Folder `tools/` jangan dihapus/dibersihkan antivirus; whitelist jika perlu. |
-| Hasil aneh di foto | Jangan pakai model anime — filter **Kategori: Foto** lalu pilih `Upscayl Standard · foto umum` atau `x4plus · umum / foto` (Real-ESRGAN). |
+| Hasil aneh di foto | Jangan pakai model anime — filter **Kategori: Foto** lalu pilih `Upscayl Standard · foto umum`, `x4plus · umum / foto` (Real-ESRGAN), atau `SwinUNet foto` (Waifu2x Baru). |
 | Proses lambat / VRAM penuh | Kecilkan **Ukuran tile** (128/64), matikan **TTA**, atau turunkan skala. |
 
 ## 📁 Struktur Folder
@@ -82,9 +90,9 @@ waifu-upscaler/
 ├── run.bat            ← klik dua kali file ini
 ├── requirements.txt
 ├── config.json        ← dibuat otomatis (pengaturan tersimpan)
-├── app/               ← kode Python (GUI + integrasi engine) + assets/ (ikon)
-├── scripts/           ← generator aset (make_icon.py)
-├── tools/             ← engine ncnn-Vulkan + model (diabaikan git; unduh otomatis)
+├── app/               ← kode Python (GUI pywebview + integrasi engine) + ui/ + assets/ (ikon)
+├── scripts/           ← generator aset & riset model (make_icon.py, export_swin_onnx.py, convert_swin_unet.py)
+├── tools/             ← engine ncnn-Vulkan + model ncnn + models_onnx/ (Swin; diabaikan git)
 ├── output/            ← folder output bawaan
 └── docs/              ← dokumentasi
 ```
