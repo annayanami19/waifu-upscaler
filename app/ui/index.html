@@ -183,17 +183,27 @@
                 <div class="dd-menu" id="ddTileMenu"></div>
               </div>
             </div>
-            <div class="field">
+            <div class="field" id="gpuField">
               <label>GPU</label>
               <div class="dd" id="ddGpu">
                 <button class="dd-btn" id="ddGpuBtn"><span class="dd-val" id="ddGpuVal">Auto (pilihan Vulkan)</span><span class="dd-caret"></span></button>
                 <div class="dd-menu" id="ddGpuMenu"></div>
               </div>
             </div>
-            <label class="switch-row" id="ttaRow">
-              <span class="switch" id="ttaSwitch"></span>
-              <span>Mode TTA <span class="hint">lebih bagus, ±2× lebih lambat</span></span>
-            </label>
+            <div class="field">
+              <label>Mode TTA <span class="muted small">(ensemble — kualitas naik)</span></label>
+              <div class="dd" id="ddTTA">
+                <button class="dd-btn" id="ddTTABtn"><span class="dd-val" id="ddTTAVal">Mati</span><span class="dd-caret"></span></button>
+                <div class="dd-menu" id="ddTTAMenu"></div>
+              </div>
+            </div>
+            <div class="field">
+              <label>Alpha channel <span class="muted small">(transparansi)</span></label>
+              <div class="dd" id="ddAlpha">
+                <button class="dd-btn" id="ddAlphaBtn"><span class="dd-val" id="ddAlphaVal">Auto</span><span class="dd-caret"></span></button>
+                <div class="dd-menu" id="ddAlphaMenu"></div>
+              </div>
+            </div>
             <div class="field">
               <label>Format output</label>
               <div class="seg full" id="fmtSeg">

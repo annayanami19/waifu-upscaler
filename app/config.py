@@ -27,7 +27,8 @@ DEFAULTS = {
     "denoise": 0,
     "tile": 0,               # 0 = auto
     "gpu": "auto",           # "auto" | "0" | "1" | "-1" (cpu)
-    "tta": False,
+    "tta": 0,                # 0 = mati | 2 = ensemble flip | 4 = ensemble penuh (-x)
+    "alpha_process": "auto",  # "auto" = alpha lewat model | "disable" = alpha bicubic
     "format": "png",         # png | jpg | webp
     "quality": 90,
     "output_mode": "custom",  # "source" | "custom"
@@ -52,6 +53,9 @@ def load_config() -> dict:
         for key in DEFAULTS:
             if key in data:
                 cfg[key] = data[key]
+    # Migrasi config lama: "tta" boolean → level int (True=4, False=0).
+    if isinstance(cfg.get("tta"), bool):
+        cfg["tta"] = 4 if cfg["tta"] else 0
     return cfg
 
 

@@ -48,3 +48,25 @@ def test_save_tidak_ikut_key_asing(tmp_path, monkeypatch):
     save_config(cfg)
     saved = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
     assert "key_palsu" not in saved
+
+
+def test_migrasi_tta_boolean_lama(tmp_path, monkeypatch):
+    # config lama: "tta": true/false (bool) → dinormalisasi ke 4/0
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"tta": True}), encoding="utf-8")
+    monkeypatch.setattr("app.config.CONFIG_PATH", p)
+    assert load_config()["tta"] == 4
+    p.write_text(json.dumps({"tta": False}), encoding="utf-8")
+    assert load_config()["tta"] == 0
+    # config baru: int tidak diubah
+    p.write_text(json.dumps({"tta": 2}), encoding="utf-8")
+    assert load_config()["tta"] == 2
+
+
+def test_alpha_process_default_dan_persist(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.CONFIG_PATH", tmp_path / "config.json")
+    assert load_config()["alpha_process"] == "auto"   # default
+    cfg = load_config()
+    cfg["alpha_process"] = "disable"
+    save_config(cfg)
+    assert load_config()["alpha_process"] == "disable"

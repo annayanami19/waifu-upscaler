@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -9,7 +11,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
-from .engines import PHOTO_MODEL_REF, TOOLS_DIR, EngineError
+from .engines import CREATE_NO_WINDOW, PHOTO_MODEL_REF, TOOLS_DIR, EngineError
 
 
 class DownloadCancelled(RuntimeError):
@@ -117,3 +119,46 @@ def download_model(
         url = (f"https://raw.githubusercontent.com/upscayl/upscayl/"
                f"{PHOTO_MODEL_REF}/resources/models/{model_id}{ext}")
         _download_to(url, dest, progress, cancel, retries)
+
+
+def ensure_swin_runtime(
+    progress: Optional[Callable[[int, int], None]] = None,
+    cancel: Optional[threading.Event] = None,
+    retries: int = 2,
+) -> None:
+    """Pasang runtime engine Swin: pip install onnxruntime + plugin WebGPU EP
+    ke env aplikasi (GPU iGPU/diskrit via WebGPU; fallback CPU tetap ada).
+
+    progress(done, total) memakai total=0 (tak terdefinisi — UI menampilkan
+    indeterminate); tiap baris keluaran pip dihitung sebagai satu langkah.
+    """
+    args = [sys.executable, "-m", "pip", "install", "--quiet",
+            "onnxruntime>=1.24.4", "onnxruntime-ep-webgpu"]
+    lines: list = []
+    last_err: Optional[Exception] = None
+    for attempt in range(1, retries + 1):
+        try:
+            proc = subprocess.Popen(
+                args,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=CREATE_NO_WINDOW,
+            )
+        except OSError as exc:
+            raise EngineError(f"Gagal memulai pip: {exc}")
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if cancel is not None and cancel.is_set():
+                proc.terminate()
+                raise DownloadCancelled()
+            lines.append(line.strip())
+            if progress is not None:
+                progress(len(lines) * 1024, 0)
+        if proc.wait() == 0:
+            return
+        if attempt < retries:
+            time.sleep(1.5 * attempt)
+    raise EngineError("pip install onnxruntime gagal:\n" + "\n".join(lines[-8:]))

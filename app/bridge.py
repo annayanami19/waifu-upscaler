@@ -39,25 +39,33 @@ from .config import (
     load_config,
     save_config,
 )
-from .downloader import DownloadCancelled, download_model, download_zip
+from .downloader import DownloadCancelled, download_model, download_zip, ensure_swin_runtime
 from .engines import (
     ENGINES,
     PHOTO_CATALOG,
     REALESRGAN_LABELS,
     EngineError,
     TaskCancelled,
+    alpha_luma_png,
+    blend_flipped,
     build_commands,
     downscale_png,
     encode_output,
     enumerate_gpus,
     find_exe,
+    flip_h_png,
+    has_transparency,
     invalidate_exe_cache,
     list_models,
+    merge_alpha,
     move_file,
+    normalize_tta,
     photo_model_files_ready,
     prepare_input,
     resolve_pass_scale,
     run_engine,
+    swin_device_list,
+    swin_runtime_ready,
     validate_combo,
 )
 from .panduan import SECTIONS as PANDUAN_SECTIONS
@@ -206,13 +214,19 @@ class Bridge:
             scales = spec.scales
             if engine_key == "realesrgan" and spec.scales == (4,):
                 scales = (1, 2, 3, 4)   # emulasi ala Upscayl — diturunkan di Python
+            elif engine_key == "swin" and spec.scales:
+                # skala native + sisanya diemulasi (native terkecil ≥ permintaan)
+                scales = tuple(range(1, max(spec.scales) + 1))
             items.append({
                 "id": mid,
                 "label": spec.label,
                 "category": spec.category,
                 "scales": list(scales),
                 "native_scales": list(spec.scales),
-                "denoise": {str(s): list(spec.denoise_levels(s)) for s in scales},
+                "denoise": {
+                    str(s): list(spec.denoise_levels(resolve_pass_scale(engine_key, spec, s)))
+                    for s in scales
+                },
             })
         return {"models": items}
 
@@ -221,6 +235,15 @@ class Bridge:
         eng = ENGINES.get(engine_key)
         if eng is None:
             return {"error": "Engine tidak dikenal"}
+        if engine_key == "swin":
+            # Device WebGPU via runner --list-devices (plugin onnxruntime-ep-webgpu)
+            if not swin_runtime_ready():
+                return {"options": []}
+            cached = self._gpu_cache.get("swin")
+            if cached is not None:
+                return {"options": cached}
+            threading.Thread(target=self._gpu_worker_swin, daemon=True).start()
+            return {"options": [], "pending": True}
         exe = find_exe(eng)
         if exe is None:
             return {"options": []}
@@ -230,6 +253,23 @@ class Bridge:
             return {"options": self._gpu_list(cached)}
         threading.Thread(target=self._gpu_worker, args=(exe, key), daemon=True).start()
         return {"options": [], "pending": True}
+
+    def _swin_gpu_options(self, devices: list) -> list:
+        opts = [{"id": "auto", "label": "Auto (WebGPU → CPU)"}]
+        for dev in devices:
+            tanda = "dGPU" if dev.get("discrete") else "GPU"
+            opts.append({"id": str(dev.get("id")), "label": f"{tanda} · {dev.get('name')}"})
+        opts.append({"id": "cpu", "label": "CPU"})
+        return opts
+
+    def _gpu_worker_swin(self) -> None:
+        try:
+            devices = swin_device_list()
+        except Exception:
+            devices = []
+        opts = self._swin_gpu_options(devices)
+        self._gpu_cache["swin"] = opts
+        self._push({"type": "gpus", "engine_exe": "swin", "options": opts})
 
     def _gpu_list(self, pairs: list) -> list:
         opts = [{"id": "auto", "label": "Auto (pilihan Vulkan)"}]
@@ -407,8 +447,8 @@ class Bridge:
             self._log(f"Kombinasi tidak valid: {problem.splitlines()[0]}", "err")
             return {"error": problem}
         for key in ("engine", "model", "scale", "denoise", "model_category", "tile", "gpu",
-                    "tta", "format", "quality", "output_mode", "output_dir", "suffix",
-                    "subfolders", "auto_open", "view_mode"):
+                    "tta", "alpha_process", "format", "quality", "output_mode", "output_dir",
+                    "suffix", "subfolders", "auto_open", "view_mode"):
             if key in cfg:
                 self.cfg[key] = cfg[key]
         self.cfg[f"model_{cfg.get('engine')}"] = cfg.get("model")
@@ -528,13 +568,45 @@ class Bridge:
             work_in = prepare_input(src, td_path)
             tmp_png = td_path / (src.stem + ".out.png")
             spec = list_models(ENGINES[cfg["engine"]]).get(cfg["model"])
-            cmds = build_commands(
-                cfg["engine"], cfg["model"], int(cfg["scale"]), int(cfg["denoise"]),
-                bool(cfg.get("tta")), int(cfg.get("tile", 0)), cfg.get("gpu", "auto"),
-                work_in, tmp_png, spec=spec,
+            tta = normalize_tta(cfg.get("tta"))
+
+            def _cmds(inp: Path, outp: Path, tta_val: int) -> list:
+                return build_commands(
+                    cfg["engine"], cfg["model"], int(cfg["scale"]), int(cfg["denoise"]),
+                    tta_val, int(cfg.get("tile", 0)), cfg.get("gpu", "auto"),
+                    inp, outp, spec=spec,
+                )
+
+            cmds = _cmds(work_in, tmp_png, tta)
+
+            # TTA 2 = ensemble flip: pass kedua pada input tercermin, hasilnya
+            # dicermin balik lalu dirata-rata (TTA 4 sudah ditangani flag -x).
+            flip_png = None
+            flip_cmds: list = []
+            if tta == 2:
+                flip_in = flip_h_png(work_in, td_path / (src.stem + ".flip.png"))
+                flip_png = td_path / (src.stem + ".flip.out.png")
+                flip_cmds = _cmds(flip_in, flip_png, 0)
+
+            # Alpha Auto (paritas unlimited.waifu2x.net): alpha di-upscale lewat
+            # model lewat pass kedua — hanya gambar transparan & output ber-alpha
+            # (jpg memang meratakan alpha). TTA flip tidak diulang untuk alpha
+            # agar biaya terkendali; -x tetap diikutkan bila TTA 4.
+            alpha_out = None
+            alpha_cmds: list = []
+            alpha_on = (
+                cfg.get("alpha_process", "auto") == "auto"
+                and cfg.get("format") in ("png", "webp")
+                and has_transparency(work_in)
             )
-            n = len(cmds)
-            for idx, cmd in enumerate(cmds):
+            if alpha_on:
+                alpha_in = alpha_luma_png(work_in, td_path / (src.stem + ".alpha.png"))
+                alpha_out = td_path / (src.stem + ".alpha.out.png")
+                alpha_cmds = _cmds(alpha_in, alpha_out, 4 if tta == 4 else 0)
+
+            runs = cmds + flip_cmds + alpha_cmds
+            n = len(runs)
+            for idx, cmd in enumerate(runs):
                 off = 100.0 * idx / n
                 span = 100.0 / n
                 run_engine(
@@ -542,9 +614,15 @@ class Bridge:
                     lambda pct, off=off, span=span: progress_cb(off + pct * span / 100.0),
                     self._cancel_event,
                 )
+            if flip_png is not None:
+                blend_flipped(tmp_png, flip_png)
             pass_scale = resolve_pass_scale(cfg["engine"], spec, int(cfg["scale"]))
             if pass_scale != int(cfg["scale"]):
                 downscale_png(tmp_png, int(cfg["scale"]) / pass_scale)
+                if alpha_out is not None:
+                    downscale_png(alpha_out, int(cfg["scale"]) / pass_scale)
+            if alpha_out is not None:
+                merge_alpha(tmp_png, alpha_out, tmp_png)
             if cfg["format"] == "png":
                 move_file(tmp_png, out)
             else:
@@ -581,6 +659,14 @@ class Bridge:
             return {"error": "Ada unduhan lain yang sedang berjalan."}
         self._dl_cancel.clear()
         self._dl_kind = "engine"
+        if engine_key == "swin":
+            # Runtime ONNX dipasang via pip (bukan zip release).
+            self._push({"type": "dl_started", "kind": "engine",
+                        "title": f"Menyiapkan runtime {eng.label}"})
+            threading.Thread(target=self._download_worker,
+                             args=(lambda p, c: ensure_swin_runtime(p, c),),
+                             daemon=True).start()
+            return {"ok": True}
         self._push({"type": "dl_started", "kind": "engine", "title": f"Mengunduh {eng.label}"})
         threading.Thread(target=self._download_worker,
                          args=(lambda p, c: download_zip(eng.zip_url, p, c),),
@@ -729,7 +815,8 @@ class Bridge:
     def save_config(self, cfg: dict) -> dict:
         for key in ("denoise", "quality", "output_mode", "output_dir", "suffix",
                     "subfolders", "auto_open", "view_mode", "engine", "model",
-                    "scale", "model_category", "tile", "gpu", "tta", "format"):
+                    "scale", "model_category", "tile", "gpu", "tta", "alpha_process",
+                    "format"):
             if key in cfg:
                 self.cfg[key] = cfg[key]
         save_config(self.cfg)

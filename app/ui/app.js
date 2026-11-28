@@ -243,8 +243,25 @@ function restoreSettings() {
   const tile = int(c.tile, 0);
   setDDVal($("#ddTile"), displayTileLabel(tile));
   $("#ddTile").dataset.value = String(tile);
+  const tta = normalizeTTA(c.tta);
+  setDDVal($("#ddTTA"), ttaLabel(tta));
+  $("#ddTTA").dataset.value = String(tta);
+  const alpha = c.alpha_process === "disable" ? "disable" : "auto";
+  $("#ddAlpha").dataset.value = alpha;
+  setDDVal($("#ddAlpha"), alpha === "auto" ? "Auto (alpha lewat model)" : "Disable (alpha bicubic)");
   updateOutMode();
   applyEngineSelectionUI();
+}
+
+function normalizeTTA(v) {
+  const n = int(v, 0);
+  return n === 4 ? 4 : (n === 2 ? 2 : 0);
+}
+
+function ttaLabel(tta) {
+  return tta === 4 ? "Ensemble penuh · ±8× internal"
+    : tta === 2 ? "Flip ensemble · 2× waktu"
+    : "Mati";
 }
 
 /* Sinkron tampilan panel sesuai state engine: label tombol tidak pernah
@@ -629,7 +646,7 @@ function bindSettings() {
   $("#ddScaleBtn").addEventListener("click", () => {
     const m = currentModel();
     if (!m) return;
-    const opts = m.scales.map((s) => ({ id: String(s), label: s === 1 ? "1x (denoise saja)" : s + "x" }));
+    const opts = m.scales.map((s) => ({ id: String(s), label: scaleLabel(m, s) }));
     fillDD($("#ddScale"), opts, String(S.scale), (id) => applyScale(parseInt(id, 10)));
     ddToggle($("#ddScale"));
   });
@@ -661,10 +678,30 @@ function bindSettings() {
     });
     ddToggle($("#ddGpu"));
   });
-  // TTA
-  $("#ttaRow").addEventListener("click", () => {
-    $("#ttaSwitch").classList.toggle("on");
-    S.cfg.tta = $("#ttaSwitch").classList.contains("on");
+  // TTA (0 mati | 2 ensemble flip | 4 ensemble penuh)
+  $("#ddTTABtn").addEventListener("click", () => {
+    const opts = [
+      { id: "0", label: ttaLabel(0) },
+      { id: "2", label: ttaLabel(2) },
+      { id: "4", label: ttaLabel(4) },
+    ];
+    fillDD($("#ddTTA"), opts, $("#ddTTA").dataset.value || "0", (id) => {
+      $("#ddTTA").dataset.value = id;
+      setDDVal($("#ddTTA"), ttaLabel(normalizeTTA(id)));
+    });
+    ddToggle($("#ddTTA"));
+  });
+  // alpha channel (auto = alpha lewat model, disable = bicubic binary)
+  $("#ddAlphaBtn").addEventListener("click", () => {
+    const opts = [
+      { id: "auto", label: "Auto (alpha lewat model)" },
+      { id: "disable", label: "Disable (alpha bicubic)" },
+    ];
+    fillDD($("#ddAlpha"), opts, $("#ddAlpha").dataset.value || "auto", (id) => {
+      $("#ddAlpha").dataset.value = id;
+      setDDVal($("#ddAlpha"), id === "auto" ? "Auto (alpha lewat model)" : "Disable (alpha bicubic)");
+    });
+    ddToggle($("#ddAlpha"));
   });
   // format
   $$("#fmtSeg button").forEach((b) => b.addEventListener("click", () => {
@@ -735,22 +772,30 @@ function selectModel(id) {
   const m = currentModel();
   setDDVal($("#ddModel"), m ? m.label : id);
   const note = $("#modelNote");
-  if (m && m.native_scales.length === 1 && m.native_scales[0] === 4 && S.engineKey === "realesrgan") {
-    note.textContent = "Model 4x native: skala 1x-3x diemulasi (downscale Lanczos setelah upscale 4x).";
+  const emulated = m ? m.scales.filter((s) => !m.native_scales.includes(s)) : [];
+  if (emulated.length) {
+    note.textContent = "Skala " + emulated.map((s) => s + "x").join(", ") +
+      " diemulasi: dijalankan di skala native (" + m.native_scales.map((s) => s + "x").join("/") +
+      ") lalu diturunkan Lanczos.";
     note.classList.remove("hidden");
   } else note.classList.add("hidden");
   renderScales();
 }
 
+function scaleLabel(m, s) {
+  if (s !== 1) return s + "x";
+  // 1x = denoise saja hanya bila memang skala native model (checkpoint 1x ada)
+  return m && m.native_scales?.includes(1) ? "1x (denoise saja)" : "1x (emulasi)";
+}
+
 function renderScales() {
   const m = currentModel();
   if (!m) { $("#scaleNote").classList.add("hidden"); return; }
-  const labels = m.scales.map((s) => (s === 1 ? "1x (denoise saja)" : s + "x"));
   if (!m.scales.includes(S.scale)) {
     const want = S.cfg.scale || 2;
     S.scale = m.scales.includes(want) ? want : m.scales[m.scales.length - 1];
   }
-  setDDVal($("#ddScale"), S.scale === 1 ? "1x (denoise saja)" : S.scale + "x");
+  setDDVal($("#ddScale"), scaleLabel(m, S.scale));
   const note = $("#scaleNote");
   if (m.scales.length === 0) {
     note.textContent = "Skala tidak tersedia untuk model ini.";
@@ -761,7 +806,7 @@ function renderScales() {
 
 function applyScale(scale) {
   S.scale = scale;
-  setDDVal($("#ddScale"), scale === 1 ? "1x (denoise saja)" : scale + "x");
+  setDDVal($("#ddScale"), scaleLabel(currentModel(), scale));
   const m = currentModel();
   const levels = m ? (m.denoise[String(scale)] || []) : [];
   const slider = $("#denoiseSlider");
@@ -849,7 +894,8 @@ function gatherConfig() {
     model_category: S.cfg.model_category || "semua",
     tile: int($("#ddTile").dataset.value || "0", 0),
     gpu: S.gpuId,
-    tta: $("#ttaSwitch").classList.contains("on"),
+    tta: normalizeTTA($("#ddTTA").dataset.value || "0"),
+    alpha_process: $("#ddAlpha").dataset.value || "auto",
     format: S.cfg.format || "png",
     quality: int($("#qualitySlider").value, 90),
     output_mode: $("#outSrc").checked ? "source" : "custom",

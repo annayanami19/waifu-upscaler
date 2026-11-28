@@ -35,8 +35,8 @@ def run_queue_to_completion(bridge, cfg):
 def test_initial_state(bridge):
     st = bridge.get_initial_state()
     assert st["app_name"] == "WaifuUpscaler"
-    assert st["app_version"] == "2.0.0"
-    assert len(st["engines"]) == 3
+    assert st["app_version"] == "2.3.0"
+    assert len(st["engines"]) == 4
     assert st["panduan"], "panduan kosong"
     cat = st["photo_catalog"]["items"]
     assert len(cat) == 2
@@ -170,6 +170,192 @@ def test_start_queue_sukses_end_to_end(bridge, sample_images, engine_waifu2x,
     assert out.parent == fake_output                       # folder khusus (default OUTPUT_DIR)
     # mode custom: cap waktu di depan, TANPA suffix (suffix hanya untuk mode source — perilaku v1)
     assert re.match(r"\d{8}-\d{6}-a\.png$", out.name), out.name
+
+
+def _counting_mock(monkeypatch):
+    """Mock run_engine penyalin input→output + daftar panggilan (nama file)."""
+    import app.bridge as bridge_mod
+
+    calls = []
+
+    def fake(cmd, progress_cb, cancel_event=None):
+        argv = cmd
+        src = Path(argv[argv.index("-i") + 1])
+        dst = Path(argv[argv.index("-o") + 1])
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        progress_cb(100.0)
+        calls.append((src.name, dst.name))
+
+    monkeypatch.setattr(bridge_mod, "run_engine", fake)
+    return calls
+
+
+def _add_rgba(bridge, sample_images):
+    """Gambar PNG transparan (alpha terpakai) + masuk antrean."""
+    from PIL import Image
+    rgba = sample_images / "rgba.png"
+    Image.new("RGBA", (8, 8), (1, 2, 3, 120)).save(rgba)
+    bridge.add_paths([str(rgba)], True)
+    return rgba
+
+
+def test_alpha_auto_pass_kedua_dan_hasil_alpha_model(bridge, sample_images,
+                                                     engine_waifu2x, monkeypatch,
+                                                     fake_output):
+    _add_rgba(bridge, sample_images)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "alpha_process": "auto"})
+    assert len(calls) == 2                       # pass utama + pass alpha
+    assert any(".alpha." in dst for _, dst in calls)
+    items = bridge.list_items()["items"]
+    out = Path(items[0]["out"])
+    from PIL import Image
+    with Image.open(out) as im:
+        assert im.mode == "RGBA"
+        assert im.getpixel((0, 0)) == (1, 2, 3, 120)   # alpha hasil pass model (mock salin)
+
+
+def test_alpha_disable_satu_pass(bridge, sample_images, engine_waifu2x,
+                                 monkeypatch, fake_output):
+    _add_rgba(bridge, sample_images)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "alpha_process": "disable"})
+    assert len(calls) == 1                       # perilaku lama: alpha bicubic binary
+
+
+def test_alpha_auto_rgb_tanpa_transparansi_satu_pass(bridge, sample_images,
+                                                     engine_waifu2x, monkeypatch,
+                                                     fake_output):
+    bridge.add_paths([str(sample_images / "a.png")], True)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "alpha_process": "auto"})
+    assert len(calls) == 1                       # tidak ada alpha terpakai → skip
+
+
+def test_alpha_auto_jpg_output_satu_pass(bridge, sample_images, engine_waifu2x,
+                                         monkeypatch, fake_output):
+    _add_rgba(bridge, sample_images)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "format": "jpg", "quality": 90})
+    assert len(calls) == 1                       # jpg meratakan alpha → pass sia-sia
+
+
+def test_tta2_ensemble_flip_dua_pass(bridge, sample_images, engine_waifu2x,
+                                     monkeypatch, fake_output):
+    bridge.add_paths([str(sample_images / "a.png")], True)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "tta": 2})
+    assert len(calls) == 2                       # utama + pass cermin
+    assert any(".flip." in src for src, _ in calls)
+    items = bridge.list_items()["items"]
+    assert Path(items[0]["out"]).is_file()       # hasil blend valid
+
+
+def test_tta2_dan_alpha_auto_tiga_pass(bridge, sample_images, engine_waifu2x,
+                                       monkeypatch, fake_output):
+    _add_rgba(bridge, sample_images)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "tta": 2, "alpha_process": "auto"})
+    assert len(calls) == 3                       # utama + flip + alpha
+    items = bridge.list_items()["items"]
+    assert Path(items[0]["out"]).is_file()
+
+
+def test_tta_legacy_boolean_dinormalisasi(bridge, sample_images, engine_waifu2x,
+                                          monkeypatch, fake_output):
+    bridge.add_paths([str(sample_images / "a.png")], True)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "tta": True})   # config lama
+    assert len(calls) == 1                       # True → 4 = flag -x, TANPA pass ke-2
+
+
+def test_start_queue_persist_alpha_process_dan_tta(bridge, sample_images,
+                                                   engine_waifu2x, monkeypatch,
+                                                   fake_output):
+    import json
+    from app import config
+    bridge.add_paths([str(sample_images / "a.png")], True)
+    calls = _counting_mock(monkeypatch)
+    run_queue_to_completion(bridge, {**CFG_OK, "tta": 2, "alpha_process": "disable"})
+    saved = json.loads(config.CONFIG_PATH.read_text(encoding="utf-8"))
+    assert saved["tta"] == 2
+    assert saved["alpha_process"] == "disable"
+
+
+@pytest.fixture
+def engine_swin(fake_tools, monkeypatch):
+    """Model ONNX keluarga photo + runtime swin dianggap siap (runner di-mock di level run_engine)."""
+    from app import engines
+    d = engines.swin_models_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    for mid in ("swinunet-photo", "swinunet-photo-n0", "swinunet-photo-n1",
+                "swinunet-photo-n2", "swinunet-photo-n3"):
+        (d / f"{mid}.onnx").write_bytes(b"ONNX")
+    monkeypatch.setattr(engines, "swin_runtime_ready", lambda: True)
+    engines.invalidate_exe_cache()
+    return d
+
+
+def test_engine_models_swin_grouping(bridge, engine_swin):
+    """Keluarga swin: noise jadi level Denoise (bukan model terpisah),
+    skala ditawarkan 1..native maksimum, denoise per skala mengikuti native."""
+    r = bridge.engine_models("swin")
+    models = {m["id"]: m for m in r["models"]}
+    photo = models["swinunet-photo"]
+    assert photo["label"] == "SwinUNet foto"
+    assert photo["category"] == "foto"
+    assert photo["native_scales"] == [4]
+    assert photo["scales"] == [1, 2, 3, 4]              # 1x-3x diemulasi
+    for s in (1, 2, 3, 4):
+        assert photo["denoise"][str(s)] == [-1, 0, 1, 2, 3]
+
+
+def test_gpu_options_swin_webgpu(bridge, monkeypatch):
+    """Swin kini punya pilihan GPU: Auto + device WebGPU (dGPU dulu) + CPU."""
+    import app.bridge as bridge_mod
+    devices = [
+        {"id": "wgpu:0", "name": "NVIDIA GeForce RTX 5050 Laptop GPU", "vendor": "NVIDIA", "discrete": True},
+        {"id": "wgpu:1", "name": "AMD Radeon 780M Graphics", "vendor": "AMD", "discrete": False},
+    ]
+    monkeypatch.setattr(bridge_mod, "swin_device_list", lambda: devices)
+    bridge._gpu_worker_swin()                     # jalankan worker secara sinkron
+    opts = bridge.gpu_options("swin")["options"]
+    assert opts[0] == {"id": "auto", "label": "Auto (WebGPU → CPU)"}
+    assert opts[1] == {"id": "wgpu:0", "label": "dGPU · NVIDIA GeForce RTX 5050 Laptop GPU"}
+    assert opts[2] == {"id": "wgpu:1", "label": "GPU · AMD Radeon 780M Graphics"}
+    assert opts[-1] == {"id": "cpu", "label": "CPU"}
+    assert any(e.get("type") == "gpus" for e in bridge._events)   # event ke UI terkirim
+
+
+def test_gpu_options_swin_runtime_belum(bridge, monkeypatch):
+    import app.bridge as bridge_mod
+    monkeypatch.setattr(bridge_mod, "swin_runtime_ready", lambda: False)
+    assert bridge.gpu_options("swin") == {"options": []}
+
+
+def test_queue_engine_swin_end_to_end(bridge, sample_images, engine_swin,
+                                      monkeypatch, fake_output):
+    bridge.add_paths([str(sample_images / "a.png")], True)
+    calls = _counting_mock(monkeypatch)
+    r = run_queue_to_completion(
+        bridge, {**CFG_OK, "engine": "swin", "model": "swinunet-photo", "denoise": 0})
+    assert r["total"] == 1
+    assert len(calls) == 1
+    items = bridge.list_items()["items"]
+    out = Path(items[0]["out"])
+    assert out.is_file()
+    assert out.parent == fake_output
+
+
+def test_start_queue_swin_belum_unduh(bridge, sample_images, monkeypatch):
+    # runtime onnxruntime dipaksakan belum terpasang
+    from app import engines
+    monkeypatch.setattr(engines, "swin_runtime_ready", lambda: False)
+    engines.invalidate_exe_cache()
+    bridge.add_paths([str(sample_images / "a.png")], True)
+    r = bridge.start_queue({**CFG_OK, "engine": "swin", "model": "swinunet-photo"})
+    assert r.get("need_download") == "swin"
 
 
 def test_start_queue_dibatalkan(bridge, sample_images, engine_waifu2x,

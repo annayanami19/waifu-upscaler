@@ -50,7 +50,7 @@ app/
 ├── ui/             ← seluruh tampilan HTML (index.html, style.css, app.js)
 ├── assets/         ← icon.ico (multi-ukuran 16–256 px) + icon.png (fallback)
 └── main.py         ← entry point: pywebview desktop, atau --serve (HTTP uji)
-tests/               ← pytest: config, engines, bridge, server HTTP (71 test)
+tests/               ← pytest: config, engines, bridge, server HTTP (101 test)
 scripts/
 └── make_icon.py    ← generator aset ikon (Pillow) — hasil deterministik
 ```
@@ -63,7 +63,9 @@ scripts/
 4. `build_commands` menyusun argv sesuai aturan engine (lihat tabel di bawah).
 5. `run_engine` menjalankan subprocess, mem-parse persentase progres dari stdout (`%.2f%%`), membatalkan lewat `terminate()` bila `cancel_event` ter-set.
 6. **Emulasi skala** (`resolve_pass_scale`): model fixed-4x realesrgan yang diminta di skala 1x-3x dijalankan penuh di skala native 4x, lalu `downscale_png` menurunkan hasilnya LANCZOS di Python — binary official tidak punya downscale (pola "Downscayl" Upscayl).
-7. Output engine selalu PNG sementara → `png` langsung dipindah; `jpg/webp` di-encode ulang via Pillow (kualitas terkontrol, alpha diratakan ke putih untuk JPG).
+7. **TTA 2 = ensemble flip di Python**: pass kedua pada input tercermin (`flip_h_png`), hasilnya dicermin balik lalu dirata-rata ke pass utama (`blend_flipped`, `Image.blend` 0,5). TTA 4 = flag `-x` binary (ensemble 8 transform). Keduanya paritas dengan level TTA 0/2/4 di unlimited.waifu2x.net.
+8. **Alpha Auto** (paritas waifu2x asli): kanal alpha diekstrak jadi PNG grayscale-RGB (`alpha_luma_png`) → dijalankan lewat model sebagai pass kedua → channel R hasil mengganti alpha utama (`merge_alpha`). Hanya gambar transparan dengan output PNG/WebP; JPG selalu skip (alpha memang diratakan). `alpha_process: "disable"` = perilaku bawaan binary (alpha bicubic, tercepat).
+9. Output engine selalu PNG sementara → `png` langsung dipindah; `jpg/webp` di-encode ulang via Pillow (kualitas terkontrol, alpha diratakan ke putih untuk JPG).
 
 ## Kontrak Engine (dari source resmi)
 
@@ -71,7 +73,8 @@ scripts/
 |---|---|---|
 | **waifu2x** | `-n` denoise (-1..3), `-s` 1/2/4/8/16/32 | `noiseN_scale2.0x_model` (2x; skala 4 = model 2x diulang 2×), `noiseN_model` (1x/denoise-saja), `scale2.0x_model` (noise -1) |
 | **Real-CUGAN** | `-n` (-1/0/1/2/3), `-s` 1/2/3/4, `-m` folder | `up{S}x-conservative` (noise -1), `up{S}x-no-denoise` (noise 0), `up{S}x-denoiseNx` (noise N) |
-| **Real-ESRGAN** | `-n` nama model, `-s` 2/3/4 (hanya animevideov3; model fixed-4x selalu dijalankan di `-s 4` lalu diturunkan di Python), `-m` folder `models` | `{nama}-x{S}.param` untuk model bertingkat (animevideov3); `{nama}.param` tanpa akhiran = 4x bawaan (x4plus, model foto Upscayl dkk.) |
+| **Real-ESRGAN** | `-n` nama model, `-s` 2/3/4 (hanya animevideov3; model fixed-4x selalu dijalankan di `-s 4` lalu diturunkan di Python), `-m` folder `models` | `{nama}-x{S}.param` untuk id dalam `SUFFIX_IN_NAME_IDS` (animevideov3 — binary menambahkan akhiran sendiri); `{nama}.param` tanpa akhiran = 4x bawaan (x4plus, model foto Upscayl, hasil konversi swinunet 4x); bila file polos tidak ada, `{nama}-x{scale}.param` dicoba (`realesrgan_binary_name`) — dipakai swinunet3 2x native |
+| **Swin (ONNX)** | bukan binary: `app/swin_runner.py` via subprocess `sys.executable -I` (argv `-i/-o/--model/--scale/--tta/--tile/--gpu`); tile 256 + overlap 24 feather-blend di runner; **GPU via WebGPU EP** (`--gpu auto\|cpu\|wgpu:{N}` — plugin `onnxruntime-ep-webgpu`, Dawn → D3D12/DXGI, mendukung iGPU & GPU diskrit; auto memilih diskrit dulu; gagal apa pun → fallback CPU), enumerasi device UI via `--list-devices`; TTA 4 = ensemble 8 transform di runner, TTA 2 = 2 pass flip di bridge; **denoise = pemilihan file model** (`-n{N}` dibake di checkpoint — `swin_model_file`), bukan argumen engine | `{keluarga}[-nN][-xS].onnx` + `.meta.json` (geometri grid/off/c) di `tools/models_onnx/` — dihasilkan `scripts/export_swin_onnx.py`; akhiran `-x{S}` hanya bila skala native ≠ 4; keluarga (`swinunet[-3]-{style}`) ditampilkan sebagai SATU model + slider Denoise; runtime dicek lewat `swin_runtime_ready()` (paket onnxruntime) |
 
 Konsekuensi penting: **ketersediaan denoise berbeda per skala** (contoh: Real-CUGAN SE hanya punya denoise 1x/2x di skala 2). Karena itu UI menampilkan opsi hasil **pemindaian disk**, bukan hardcode.
 
@@ -104,6 +107,13 @@ Konsekuensi penting: **ketersediaan denoise berbeda per skala** (contoh: Real-CU
 1. Letakkan folder model di samping exe engine (mis. `tools/waifu2x-ncnn-vulkan-20220728-windows/models-swintt/`).
 2. Pastikan penamaan file mengikuti kontrak engine (tabel di atas).
 3. Jalankan ulang aplikasi — model otomatis muncul di dropdown lengkap dengan opsi skala/denoise yang valid. Tidak ada kode yang perlu diubah.
+
+### Model swin_unet (paritas unlimited.waifu2x.net) — via ONNX, bukan ncnn
+
+- Sumber model: repo [nagadomi/nunif](https://github.com/nagadomi/nunif) (PyTorch). **Dua jalur ncnn terbukti buntu** (riset 2026-11-28): (1) binary waifu2x-ncnn-vulkan menolak folder model baru + prepadding hardcoded; (2) konversi ncnn apa pun (pnnx maupun ONNX) crash pada reshape **6-dimensi** window-attention Swin — ncnn maksimal 4D. **DirectML juga gagal** menjalankan graf ini (3 varian ekspor: dinamis, statis-dynamo, statis-lama — semua crash di Reshape); jalur yang terbukti: **CPU** dan **WebGPU EP native** (`onnxruntime-ep-webgpu`, plugin ±18 MB via pip, Dawn → D3D12 — jalan di iGPU maupun GPU diskrit tanpa SDK vendor). Terukur 2026-11-29 (RTX 5050 + Radeon 780M, tile 256→1024): CPU 1346 ms → WebGPU ±145 ms (**9,3×**), PSNR vs CPU 126,6 (identik). CUDA EP (onnxruntime-gpu ±1,5 GB runtime NVIDIA, build CUDA 12.8 + driver ≥570) tidak diperlukan.
+- Ekspor: `scripts/export_swin_onnx.py` (butuh env `tools/_convert_env/` — dibuat sekali via `scripts/convert_swin_unet.py setup`: venv torch CPU + clone nunif + pretrained resmi). Output `tools/models_onnx/{id}.onnx` + `.meta.json` (geometri terverifikasi PSNR ≥ 40 vs PyTorch per model). 33 model: art 1x/2x/4x, photo & art_scan 4x, v3 1x/2x — masing-masing level denoise -1 (tanpa), 0-3 yang tersedia di checkpoint.
+- Konvensi id (diparse `_SWINUNET_FAMILY_RE`; keluarga = 1 entri UI + slider Denoise): `swinunet[-3]-{style}[-n{N}][-x{S}]` — akhiran `-x{S}` hanya bila skala native ≠ 4 (konvensi file 4x pertama); tanpa `-n` = tanpa denoise; level `-n{N}` dipetakan otomatis dari slider Denoise via `swin_model_file`. Ketersediaan skala mengikuti checkpoint asli nunif (art 1x = denoise-saja; foto/scan hanya 4x → 1x-3x diemulasi Downscayl; `resolve_pass_scale` memilih native terkecil ≥ permintaan). `swinunet-photo*` masuk kategori Foto, sisanya anime.
+- Runtime engine: `pip install onnxruntime` otomatis via alur unduhan engine (bridge `download_engine` cabang swin). Runner `app/swin_runner.py` berjalan sebagai subprocess dengan interpreter aplikasi sendiri.
 
 ## Standar Dokumentasi
 

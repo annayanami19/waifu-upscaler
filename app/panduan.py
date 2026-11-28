@@ -62,10 +62,20 @@ SECTIONS: List[dict] = [
                   "otomatis menyesuaikan level yang tersedia untuk model itu."),
             ("b", "🧱 Ukuran tile: VRAM kecil → pilih 64/128; Auto mengikuti ukuran "
                   "gambar."),
-            ("b", "🧪 Mode TTA (Test-Time Augmentation): hasil sedikit lebih bagus, "
-                  "sekitar 2× lebih lambat."),
-            ("b", "🖥️ Pilihan GPU: terdeteksi otomatis; tersedia mode CPU (-1) "
-                  "darurat (sangat lambat)."),
+            ("b", "🌸 Engine Waifu2x Baru (Swin): model generasi baru situs "
+                  "unlimited.waifu2x.net via ONNX — GPU via WebGPU (iGPU & GPU "
+                  "diskrit) otomatis, fallback CPU. Pakai slider Denoise & Skala "
+                  "biasa: art punya checkpoint native 1x (denoise saja) / 2x / 4x, "
+                  "skala lainnya diemulasi otomatis."),
+            ("b", "🧪 Mode TTA 0/2/4 (Test-Time Augmentation): Mati, Flip ensemble "
+                  "(2× waktu), atau Ensemble penuh (≈8× internal) — makin tinggi "
+                  "makin bagus dan makin lambat."),
+            ("b", "🫥 Alpha channel Auto/Disable: Auto meng-upscale transparansi "
+                  "lewat model (hanya PNG/WebP transparan, ±2× waktu — tepi alpha "
+                  "lebih bersih); Disable tercepat, alpha hanya di-resize bicubic."),
+            ("b", "🖥️ Pilihan GPU: terdeteksi otomatis; tersedia mode CPU darurat "
+                  "(sangat lambat). Engine Waifu2x Baru (Swin) memakai WebGPU: "
+                  "Auto memilih GPU diskrit dulu, lalu iGPU, lalu CPU."),
             ("b", "📊 Progres keseluruhan antrean + waktu per file + statistik "
                   "ringkasan di status bar; tombol ■ Batalkan aktif kapan saja."),
             ("b", "☑️ Checkbox per gambar: tandai beberapa gambar (atau Pilih Semua / "

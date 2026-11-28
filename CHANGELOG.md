@@ -5,6 +5,59 @@ Semua perubahan penting pada proyek ini akan didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [2.3.0] - 2026-11-29
+
+### Ditambahkan
+
+- **Akselerasi GPU WebGPU untuk engine Swin (ONNX)** — melalui plugin resmi [`onnxruntime-ep-webgpu`](https://pypi.org/project/onnxruntime-ep-webgpu) (±18 MB, Dawn → D3D12/DXGI): jalan di **iGPU maupun GPU diskrit** tanpa SDK vendor (bandingkan jalur CUDA ±1,5 GB yang hanya melayani NVIDIA). Dropdown GPU kini mengenali engine Swin: **Auto (WebGPU → CPU)** — memilih GPU diskrit lebih dulu — daftar device hasil enumerasi runner (`--list-devices`, nama & tanda dGPU dari metadata DXGI), dan **CPU** paksa. Kegagalan WebGPU apa pun (plugin absen, device tidak ada, init gagal) jatuh ke CPU secara otomatis — antrean tidak pernah mati gara-gara GPU. Terukur (RTX 5050 Laptop + Radeon 780M, tile 256→1024): CPU 1346 ms → WebGPU ±145 ms (**9,3× lebih cepat**), hasil numerik identik (PSNR 126,6 vs CPU).
+
+### Diubah
+
+- `ensure_swin_runtime` kini memasang `onnxruntime>=1.24.4` + plugin `onnxruntime-ep-webgpu` sekaligus; catatan engine & dropdown GPU tidak lagi menyembunyikan baris GPU untuk Swin (dulu label "Auto (pilihan Vulkan)" tampil menyesatkan).
+- Versi 2.2.1 → 2.3.0; test suite kini 103 unit test.
+
+## [2.2.1] - 2026-11-29
+
+### Diperbaiki
+
+- **Engine Swin kini memakai slider Denoise yang sudah ada** — varian noise tidak lagi ditampilkan sebagai model terpisah ("noise 0/1/2/3"); satu keluarga = satu entri model (`SwinUNet art`, `SwinUNet foto`, `SwinUNet art scan`, `SwinUNet v3 art`) dan level denoise dipetakan otomatis ke file checkpoint `-n{N}` yang tepat (`swin_model_file`), persis pola engine waifu2x/realcugan. Dulu slider Denoise selalu tampil "tidak tersedia di skala ini".
+- **Skala lengkap per keluarga** — checkpoint native yang sebelumnya tidak diekspor kini dihasilkan `scripts/export_swin_onnx.py`: `SwinUNet art` punya native 1x (denoise saja), 2x, dan 4x; `SwinUNet v3 art` punya 1x dan 2x; `SwinUNet foto`/`art scan` 4x dengan 1x–3x diemulasi ala Upscayl. UI menandai skala emulasi di note model, label "1x (denoise saja)" hanya muncul bila 1x memang native, dan `resolve_pass_scale` kini memilih skala native terkecil yang ≥ permintaan (dulu selalu maksimum — art 3x kini 4x→turun, bukan buang kualitas).
+- **Dropdown GPU dirapikan untuk engine Swin** — baris GPU disembunyikan saat engine terpilih (engine ONNX ini memang berjalan di CPU; dulu label "Auto (pilihan Vulkan)" tampil menyesatkan tanpa opsi apa pun).
+- **Tile diteruskan ke runner Swin** (`--tile`, Auto = 256) — dulu dropdown Ukuran tile diabaikan selalu-harus 256.
+
+### Diubah
+
+- Versi 2.2.0 → 2.2.1; test suite kini 101 unit test.
+
+## [2.2.0] - 2026-11-29
+
+### Ditambahkan
+
+- **Engine ke-4: "Waifu2x Baru · Swin (ONNX)"** — membawa keluarga model waifu2x generasi baru dari [unlimited.waifu2x.net](https://unlimited.waifu2x.net/) (swin_unet art / art scan / photo + swin_unet_v3) ke aplikasi:
+  - **Model ONNX dinamis** diekspor dari pretrained resmi nunif via `scripts/export_swin_onnx.py` (env terisolasi `tools/_convert_env/`, torch sekali pakai untuk ekspor; runtime aplikasi cukup onnxruntime CPU) ke `tools/models_onnx/`. Geometri tiap model (grid 48 / offset 16 / crop 16) diverifikasi empiris saat ekspor + disimpan ke `{id}.meta.json`.
+  - **`app/swin_runner.py`** — runner subprocess (argv `-i/-o/--model/--scale/--tta`, progres `%` per tile di-parse `run_engine`, batal via terminate watcher yang sudah ada): tile 256 px + overlap 24 px dengan feather-blend kanvas/bobot, padding valid-size ala tiling JS situs, alpha input di-resize bicubic ×scale (alpha lewat model tetap ditangani pipeline bridge).
+  - **Runtime otomatis & general**: `pip install onnxruntime` (±60 MB) via alur unduhan engine yang sudah ada (`download_engine` cabang swin); berjalan di CPU semua PC — paritas hasil terverifikasi PSNR ≈ 121 dB vs PyTorch, ±1,3 s per tile 256→1024 di CPU laptop. DirectML/DML terbukti tidak mendukung Reshape dinamis milik window-attention (dipakai situs lewat WebGPU yang hanya ada di browser).
+  - Integrasi penuh pola yang ada: chips engine, dropdown model (label + kategori foto/anime), emulasi skala 1–4 untuk model 4x, alpha Auto/Disable, TTA 0/2/4 (level 2 = 2 pass flip, level 4 = ensemble 8 transform di runner), preflight `validate_combo` (file `.onnx`, tanpa cek `.bin`), `find_exe` = kesiapan paket onnxruntime.
+- **`scripts/export_swin_onnx.py`** — ekspor massal 20 model (art/photo/scan 4x noise 0-3 + tanpa denoise; v3 2x) + verifikasi numerik per model.
+
+### Diubah
+
+- Versi 2.1.0 → 2.2.0; test suite kini 97 unit test.
+
+## [2.1.0] - 2026-11-29
+
+### Ditambahkan
+
+- **Paritas pengaturan dengan unlimited.waifu2x.net** — tiga gap hasil riset ditutup:
+  - **Mode TTA ber-level 0 / 2 / 4** (dropdown menggantikan switch): level 4 = ensemble 8 transform via flag `-x` binary (setara TTA=4 situs), level 2 = ensemble flip yang diemulasi di Python (pass kedua pada input tercermin → dicermin balik → dirata-rata `Image.blend` 0,5). Config `tta` lama boolean dimigrasi otomatis (`true→4`, `false→0`), dan restore TTA saat startup yang selama ini tidak pernah diterapkan ke UI kini benar.
+  - **Alpha Channel Auto / Disable** — paritas situs: *Auto* meng-upscale kanal alpha lewat model (pola waifu2x asli: alpha di-expand ke 3 kanal → pass model kedua → dirata-rata; hanya untuk gambar transparan & output PNG/WebP, ±2× waktu); *Disable* = perilaku bawaan binary (alpha bicubic, tercepat). Output JPG selalu melewati pass alpha (alpha memang diratakan ke putih).
+  - **Keluarga model swin_unet (art / art scan / foto) + swin_unet_v3** via konversi ncnn sekali pakai — skrip dev `scripts/convert_swin_unet.py` (stage `setup`/`poc`/`convert`/`verify`/`cleanup`): torch CPU terisolasi di `tools/_convert_env/` (gitignored, tak mengotori .venv), TorchScript → pnnx → blob di-rewrite ke konvensi `data`/`output`, hasil `.param/.bin` di `tools/models/` otomatis terdeteksi scanner sebagai model Real-ESRGAN. Gerbang POC: PSNR vs referensi PyTorch ≥ 28 + konsistensi tile ≥ 40 sebelum konversi massal. Label & kategori otomatis (`swinunet-photo*` → kategori Foto; sisanya anime). Latar riset: binary waifu2x-ncnn-vulkan menolak folder model baru (validasi nama + prepadding hardcoded), sedangkan binary realesrgan menerima `.param/.bin` dinamis.
+- **`SUFFIX_IN_NAME_IDS` + `realesrgan_binary_name`** (engines.py) — aturan nama `-n` binary realesrgan tergeneralisasi: `realesr-animevideov3` tetap di-suffix `-x{scale}` oleh binary, model konversi 2x native (swinunet3) memakai file `{id}-x{scale}.param` tanpa menyentuh binary.
+
+### Diubah
+
+- **`build_commands` tta: bool → int 0/2/4**; flag `-x` hanya untuk level 4. Test di-update mengikuti kontrak baru.
+
 ## [2.0.0] - 2026-11-23
 
 ### Diubah
