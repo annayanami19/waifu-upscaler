@@ -58,4 +58,6 @@ Lisensi tiap engine/model mengikuti repo asalnya (lihat tautan di atas; model Up
 
 ## 📄 Lisensi
 
-Kode aplikasi: belum ditetapkan — tambahkan file `LICENSE` sebelum rilis publik jika diperlukan.
+- **Kode aplikasi**: [MIT](LICENSE) — © 2026 annayanami19.
+- **Model Swin (ONNX)**: konversi dari checkpoint resmi [nunif](https://github.com/nagadomi/nunif) — **MIT** © nagadomi (teks lisensi tersertakan di tiap zip release `swin-models-v1`).
+- **Engine ncnn** (waifu2x / Real-CUGAN / Real-ESRGAN) + **model foto Upscayl**: lisensi mengikuti repo asalnya — lihat tautan di bagian *Engine Pihak Ketiga* (model Upscayl untuk pemakaian pribadi).
