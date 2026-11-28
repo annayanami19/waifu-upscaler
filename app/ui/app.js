@@ -1032,9 +1032,12 @@ function handleEvent(e) {
         refreshEngineModels(true);
         refreshGpus(S.engineKey);
         refreshPhotoModal();
+        refreshManageModal();
         if (S.autoStart && S.dlKind === "engine") {
           S.autoStart = false;
           setTimeout(startQueue, 400);
+        } else {
+          maybeRestartPrompt(e.kind);
         }
       } else if (e.error !== "cancelled") {
         toast(`Gagal mengunduh: ${e.error}`, "err");
@@ -1313,6 +1316,10 @@ function bindModals() {
   $("#photoClose").addEventListener("click", () => closeModal("photoModal"));
   $("#photoCloseBtn").addEventListener("click", () => closeModal("photoModal"));
   $("#photoRefresh").addEventListener("click", refreshPhotoModal);
+  $("#btnManage").addEventListener("click", openManageModal);
+  $("#manageClose").addEventListener("click", () => closeModal("manageModal"));
+  $("#manageCloseBtn").addEventListener("click", () => closeModal("manageModal"));
+  $("#manageRefresh").addEventListener("click", refreshManageModal);
   // unduh
   $("#dlCancelBtn").addEventListener("click", () => apiCall("cancel_download"));
   $("#dlCloseBtn").addEventListener("click", () => closeModal("dlModal"));
@@ -1336,6 +1343,46 @@ function openAbout() {
 async function openPhotoModal() {
   openModal("photoModal");
   await refreshPhotoModal();
+}
+
+/* ── kelola engine & model ───────────────────────────────────── */
+async function openManageModal() {
+  openModal("manageModal");
+  await refreshManageModal();
+}
+
+async function refreshManageModal() {
+  const r = await apiCall("manage_list");
+  if (r.error) return toast(r.error, "err");
+  const items = r.items || [];
+  const box = $("#manageList");
+  box.innerHTML = items.map((m) => `
+    <div class="photo-row${m.installed ? "" : " dim"}">
+      <div class="pinfo">
+        <div class="pname">${m.installed ? "✅" : "⬜"} ${esc(m.label)}</div>
+        <div class="pdesc">${esc(m.note)}${m.size_mb ? ` · ±${m.size_mb} MB` : ""}</div>
+      </div>
+      <span class="pstatus ${m.installed ? "ok" : ""}">${m.installed ? "terpasang" : "belum ada"}</span>
+      ${m.installed ? "" : `<button class="btn ghost" data-mdl="${esc(m.kind)}|${esc(m.id)}" ${S.dlBusy ? "disabled" : ""}>Unduh</button>`}
+    </div>`).join("");
+  $$("[data-mdl]", box).forEach((b) => b.addEventListener("click", async () => {
+    const sep = b.dataset.mdl.indexOf("|");
+    const r2 = await apiCall("manage_download",
+      b.dataset.mdl.slice(0, sep), b.dataset.mdl.slice(sep + 1));
+    if (r2.error) toast(r2.error, "err");
+  }));
+}
+
+function maybeRestartPrompt(kind) {
+  if (kind !== "engine" && kind !== "swin_model") return;
+  askConfirm("Instalasi selesai",
+    "Instalasi berhasil. Restart aplikasi sekarang agar engine/model baru langsung terbaca?",
+    "Restart", "Nanti").then((yes) => {
+    if (yes) apiCall("restart_app").then((r) => {
+      if (r.error) toast(r.error, "err");
+      else log("Memulai ulang aplikasi…", "ok");
+    });
+  });
 }
 
 async function refreshPhotoModal() {

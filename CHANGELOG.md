@@ -5,6 +5,16 @@ Semua perubahan penting pada proyek ini akan didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [2.4.0] - 2026-11-29
+
+### Ditambahkan
+
+- **Dialog "🛠️ Kelola engine & model"** (tombol di bawah dropdown Engine) — satu tempat untuk memasang semuanya: semua engine + 4 keluarga model Swin terlist dengan status (**✅ terpasang** / abu-abu = belum), yang belum punya tombol **Unduh** per item (`manage_list`/`manage_download`). Model Swin kini punya sumber unduhan resmi: zip per keluarga di [Release `swin-models-v1`](https://github.com/annayanami19/waifu-upscaler/releases/tag/swin-models-v1) repo ini (`download_swin_family` → ekstrak ke `tools/models_onnx/`, verifikasi file dasar keluarga, zip menyertakan LICENSE MIT nagadomi). Setelah instalasi berhasil, aplikasi menawarkan **restart otomatis** (`restart_app`: spawn proses baru → proses lama berhenti) agar scan ulang bersih; mode `--serve` menolak restart dengan pesan.
+
+### Diubah
+
+- Versi 2.3.0 → 2.4.0; test suite kini 107 unit test.
+
 ## [2.3.0] - 2026-11-29
 
 ### Ditambahkan

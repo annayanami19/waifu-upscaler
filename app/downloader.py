@@ -11,7 +11,9 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
-from .engines import CREATE_NO_WINDOW, PHOTO_MODEL_REF, TOOLS_DIR, EngineError
+from .engines import (CREATE_NO_WINDOW, PHOTO_MODEL_REF, SWIN_MODEL_FAMILIES,
+                      SWIN_MODELS_RELEASE_URL, TOOLS_DIR, EngineError,
+                      swin_models_dir)
 
 
 class DownloadCancelled(RuntimeError):
@@ -119,6 +121,39 @@ def download_model(
         url = (f"https://raw.githubusercontent.com/upscayl/upscayl/"
                f"{PHOTO_MODEL_REF}/resources/models/{model_id}{ext}")
         _download_to(url, dest, progress, cancel, retries)
+
+
+def download_swin_family(
+    family: str,
+    progress: Optional[Callable[[int, int], None]] = None,
+    cancel: Optional[threading.Event] = None,
+    retries: int = 3,
+) -> None:
+    """Unduh zip satu keluarga model Swin dari GitHub Release repo ini lalu
+    ekstrak ke tools/models_onnx/. Zip berisi .onnx + .meta.json + LICENSE MIT.
+
+    Gagal apa pun (unduh, arsip rusak, file dasar tidak muncul) → EngineError;
+    penelepon (dialog Kelola) yang menampilkannya ke user.
+    """
+    meta = SWIN_MODEL_FAMILIES.get(family)
+    if meta is None:
+        raise EngineError(f"Keluarga model tidak dikenal: {family}")
+    dest_dir = swin_models_dir()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    tmp = dest_dir / f".unduhan-swin-{family}.zip"
+    url = f"{SWIN_MODELS_RELEASE_URL}/swin-models-{family}.zip"
+    _download_to(url, tmp, progress, cancel, retries)
+    try:
+        with zipfile.ZipFile(tmp) as z:
+            z.extractall(dest_dir)
+    except zipfile.BadZipFile as exc:
+        raise EngineError(f"Arsip model rusak: {exc}") from exc
+    finally:
+        _cleanup(tmp)
+    if not (dest_dir / meta["base"]).is_file():
+        raise EngineError(
+            f"File dasar '{meta['base']}' tidak ditemukan setelah ekstraksi — "
+            "arsip tidak lengkap?")
 
 
 def ensure_swin_runtime(

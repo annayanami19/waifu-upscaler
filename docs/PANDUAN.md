@@ -23,6 +23,7 @@ Untuk ringkasan singkat lihat [README](../README.md); untuk riwayat versi lihat 
 - 🧯 **Preflight**: kombinasi divalidasi saat menekan Mulai — kalau bermasalah, muncul dialog penjelasan alih-alih gagal diam-diam per file.
 - 🎚️ **Denoise tersinkron per skala**: saat ganti skala, slider otomatis menyesuaikan level yang tersedia.
 - 🌸 **Engine Waifu2x Baru (Swin/ONNX)**: model generasi baru dari unlimited.waifu2x.net — `SwinUNet art` / `foto` / `art scan` / `v3 art`. Denoise dipilih lewat slider biasa (0–3, dipetakan ke checkpoint `-n{N}`), GPU via WebGPU (iGPU & GPU diskrit), fallback CPU otomatis.
+- 🛠️ **Kelola engine & model** (tombol di bawah dropdown Engine): satu dialog untuk semua — engine yang sudah terpasang bertanda ✅, yang belum tampil abu-abu dengan tombol **Unduh** (engine ncnn, runtime Swin, dan 4 keluarga model Swin per keluarga). Setelah instalasi selesai, aplikasi menawarkan **restart otomatis** agar perubahan langsung terbaca.
 - 🧱 **Ukuran tile**: VRAM kecil → pilih 64/128; Auto mengikuti ukuran gambar (juga dipakai runner Swin).
 - 🧪 **Mode TTA 0/2/4** (dropdown): Mati · Flip ensemble (±2× waktu) · Ensemble penuh (≈8× internal) — paritas situs unlimited.waifu2x.net.
 - 🫥 **Alpha channel Auto/Disable**: Auto meng-upscale transparansi lewat model (hanya gambar PNG/WebP transparan, ±2× waktu — tepi alpha lebih bersih); Disable tercepat (alpha bicubic). Output JPG selalu melewati pass alpha.
@@ -78,7 +79,7 @@ Filter dropdown **Kategori** jadi **Foto** untuk menyembunyikan model anime dan 
 | Dialog "Kombinasi tidak tersedia" | Skala/denoise tidak punya file model — pilih kombinasi lain; UI memang hanya menampilkan yang valid. |
 | Drag & drop tidak jalan | Jalankan lewat `run.bat` (GUI berbasis pywebview, butuh **WebView2 Runtime** yang sudah ada di Windows 10/11). |
 | Engine Swin tidak kepakai GPU | Dropdown GPU: biarkan **Auto (WebGPU → CPU)** atau pilih device tertentu. Pastikan alur unduhan engine Swin sudah dijalankan (memasang onnxruntime + plugin WebGPU); tanpa GPU yang kompatibel → otomatis CPU. |
-| Dropdown Model Swin kosong / model tidak muncul | Model Swin (±624 MB) tidak ikut unduhan otomatis — ekspor lokal via `scripts/convert_swin_unet.py setup` + `scripts/export_swin_onnx.py`. |
+| Dropdown Model Swin kosong / model tidak muncul | Buka **🛠️ Kelola engine & model…** → unduh keluarga model yang diinginkan (art/foto/scan/v3) → restart saat diminta. Alternatif developer: ekspor lokal via `scripts/convert_swin_unet.py setup` + `scripts/export_swin_onnx.py`. |
 | Engine diunduh ulang terus? | Folder `tools/` jangan dihapus/dibersihkan antivirus; whitelist jika perlu. |
 | Hasil aneh di foto | Jangan pakai model anime — filter **Kategori: Foto** lalu pilih `Upscayl Standard · foto umum`, `x4plus · umum / foto` (Real-ESRGAN), atau `SwinUNet foto` (Waifu2x Baru). |
 | Proses lambat / VRAM penuh | Kecilkan **Ukuran tile** (128/64), matikan **TTA**, atau turunkan skala. |

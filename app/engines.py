@@ -180,6 +180,29 @@ def swin_runtime_ready() -> bool:
     return importlib.util.find_spec("onnxruntime") is not None
 
 
+# ─── Katalog keluarga model Swin yang bisa diunduh ───
+# Zip di-host di GitHub Release repo ini (tag swin-models-v1); dibuat dari
+# ekspor checkpoint resmi nunif + menyertakan LICENSE MIT nagadomi.
+SWIN_MODELS_RELEASE_URL = ("https://github.com/annayanami19/waifu-upscaler/"
+                           "releases/download/swin-models-v1")
+SWIN_MODEL_FAMILIES = {
+    "art":   {"label": "SwinUNet art (anime ilustrasi)", "base": "swinunet-art.onnx",
+              "size_mb": 208},
+    "photo": {"label": "SwinUNet foto",                  "base": "swinunet-photo.onnx",
+              "size_mb": 81},
+    "scan":  {"label": "SwinUNet art scan",              "base": "swinunet-scan.onnx",
+              "size_mb": 81},
+    "v3":    {"label": "SwinUNet v3 art",                "base": "swinunet3-art-x2.onnx",
+              "size_mb": 117},
+}
+
+
+def swin_family_installed(family: str) -> bool:
+    """True bila file dasar keluarga sudah ada di tools/models_onnx/."""
+    meta = SWIN_MODEL_FAMILIES.get(family)
+    return bool(meta) and (swin_models_dir() / meta["base"]).is_file()
+
+
 def swin_gpu_arg(gpu: str) -> str:
     """Normalisasi pilihan GPU user untuk runner swin: 'cpu' diteruskan;
     'wgpu:{N}' diteruskan; nilai lain/stale dari engine lain → 'auto'."""

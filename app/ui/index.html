@@ -107,6 +107,9 @@
               </div>
               <div class="note hidden" id="engineNote"></div>
             </div>
+            <div class="field">
+              <button class="btn ghost" id="btnManage" style="width:100%">🛠️ Kelola engine &amp; model…</button>
+            </div>
             <div class="field" id="catField">
               <label>Kategori</label>
               <div class="row">
@@ -349,6 +352,26 @@
       <button class="btn ghost" id="photoRefresh">⟳ Refresh</button>
       <span class="spacer"></span>
       <button class="btn ghost" id="photoCloseBtn">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL KELOLA ENGINE & MODEL ══ -->
+<div class="modal-back" id="manageModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🛠️ Kelola Engine &amp; Model</h3>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="manageClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted small">✅ = terpasang &amp; siap dipakai. Baris <b>abu-abu</b> = belum ada — tekan <b>Unduh</b> untuk memasang (butuh internet). Setelah selesai, aplikasi menawarkan restart agar perubahan langsung terbaca.</p>
+      <div id="manageList"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="manageRefresh">⟳ Refresh</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="manageCloseBtn">Tutup</button>
     </div>
   </div>
 </div>

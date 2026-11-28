@@ -67,6 +67,10 @@ SECTIONS: List[dict] = [
                   "diskrit) otomatis, fallback CPU. Pakai slider Denoise & Skala "
                   "biasa: art punya checkpoint native 1x (denoise saja) / 2x / 4x, "
                   "skala lainnya diemulasi otomatis."),
+            ("b", "🛠️ Kelola engine & model: satu dialog untuk memasang semua — "
+                  "✅ = terpasang, abu-abu = tekan Unduh (engine ncnn, runtime "
+                  "Swin, dan model Swin per keluarga art/foto/scan/v3); setelah "
+                  "selesai aplikasi menawarkan restart otomatis."),
             ("b", "🧪 Mode TTA 0/2/4 (Test-Time Augmentation): Mati, Flip ensemble "
                   "(2× waktu), atau Ensemble penuh (≈8× internal) — makin tinggi "
                   "makin bagus dan makin lambat."),

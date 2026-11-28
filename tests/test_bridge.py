@@ -35,7 +35,7 @@ def run_queue_to_completion(bridge, cfg):
 def test_initial_state(bridge):
     st = bridge.get_initial_state()
     assert st["app_name"] == "WaifuUpscaler"
-    assert st["app_version"] == "2.3.0"
+    assert st["app_version"] == "2.4.0"
     assert len(st["engines"]) == 4
     assert st["panduan"], "panduan kosong"
     cat = st["photo_catalog"]["items"]
@@ -332,6 +332,48 @@ def test_gpu_options_swin_runtime_belum(bridge, monkeypatch):
     import app.bridge as bridge_mod
     monkeypatch.setattr(bridge_mod, "swin_runtime_ready", lambda: False)
     assert bridge.gpu_options("swin") == {"options": []}
+
+
+def test_manage_list(bridge, fake_tools, monkeypatch):
+    """Dialog Kelola: 4 engine + 4 keluarga model Swin, status terpasang benar."""
+    import app.bridge as bridge_mod
+    from app import engines
+    d = engines.swin_models_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "swinunet-art.onnx").write_bytes(b"ONNX")
+    monkeypatch.setattr(bridge_mod, "swin_runtime_ready", lambda: True)
+    r = bridge.manage_list()
+    eng = [i for i in r["items"] if i["kind"] == "engine"]
+    swm = [i for i in r["items"] if i["kind"] == "swin_model"]
+    assert len(eng) == 4 and len(swm) == 4
+    assert next(i for i in eng if i["id"] == "swin")["installed"] is True
+    assert next(i for i in eng if i["id"] == "waifu2x")["installed"] is False
+    art = next(i for i in swm if i["id"] == "art")
+    assert art["installed"] is True and art["size_mb"] == 208
+    assert next(i for i in swm if i["id"] == "photo")["installed"] is False
+    assert r["can_restart"] is False                    # fixture http_mode
+
+
+def test_manage_download_swin_model(bridge, fake_tools, monkeypatch):
+    import app.bridge as bridge_mod
+    called = {}
+    ev = threading.Event()
+
+    def fake_family(family, progress=None, cancel=None, retries=3):
+        called["family"] = family
+        ev.set()
+
+    monkeypatch.setattr(bridge_mod, "download_swin_family", fake_family)
+    assert bridge.manage_download("swin_model", "photo").get("ok") is True
+    assert ev.wait(2)
+    assert called["family"] == "photo"
+    assert "error" in bridge.manage_download("swin_model", "palsu")
+    assert "error" in bridge.manage_download("jenis-palsu", "x")
+
+
+def test_restart_app_http_ditolak(bridge):
+    assert bridge.http_mode is True
+    assert "error" in bridge.restart_app()
 
 
 def test_queue_engine_swin_end_to_end(bridge, sample_images, engine_swin,

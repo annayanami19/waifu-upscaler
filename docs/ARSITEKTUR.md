@@ -95,6 +95,8 @@ Konsekuensi penting: **ketersediaan denoise berbeda per skala** (contoh: Real-CU
 
 `downloader.download_zip` mengunduh zip release resmi (User-Agent sendiri, 3× retry, bisa dibatalkan) lalu mengekstrak ke `tools/`. `find_exe` mencari exe dengan `rglob` dan hasilnya di-cache (`invalidate_exe_cache` dipanggil setelah unduhan). Engine tidak ikut di repo — ukuran besar dan lisensinya terpisah.
 
+Dialog **Kelola engine & model** (`manage_list` / `manage_download` / `restart_app`) memusatkan semuanya: status ✅/abu-abu per engine (exe/runtime) dan per keluarga model Swin (`swin_family_installed` mengecek file dasar keluarga di `tools/models_onnx/`), tombol Unduh per item (`download_engine` untuk binary/pip; `download_swin_family` untuk zip keluarga dari Release repo ini — tag `swin-models-v1`, isi: bobot ONNX + `.meta.json` + LICENSE MIT nagadomi), lalu `restart_app` (spawn proses baru → proses lama `os._exit` setelah 0,8 s; mode `--serve` menolak dengan pesan) agar scan ulang berjalan bersih.
+
 ## Model Foto (katalog terpin)
 
 - `PHOTO_CATALOG` (engines.py) mendefinisikan model foto yang bisa diunduh via dialog **Kelola foto…**: `upscayl-lite-4x` (±2,4 MB) dan `upscayl-standard-4x` (±33 MB) — keduanya `.param`/`.bin` ncnn yang kompatibel dengan binary realesrgan official (konvensi input blob `data`).

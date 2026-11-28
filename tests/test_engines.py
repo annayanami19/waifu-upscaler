@@ -410,6 +410,16 @@ def test_swin_gpu_arg():
     assert swin_gpu_arg(None) == "auto"
 
 
+def test_swin_family_installed(fake_tools):
+    from app import engines
+    d = engines.swin_models_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    assert engines.swin_family_installed("art") is False
+    (d / "swinunet-art.onnx").write_bytes(b"ONNX")
+    assert engines.swin_family_installed("art") is True
+    assert engines.swin_family_installed("keluarga-palsu") is False
+
+
 def test_build_commands_engine_swin(fake_tools, monkeypatch):
     from app import engines
     from app.engines import ModelSpec

@@ -39,11 +39,13 @@ from .config import (
     load_config,
     save_config,
 )
-from .downloader import DownloadCancelled, download_model, download_zip, ensure_swin_runtime
+from .downloader import (DownloadCancelled, download_model, download_swin_family,
+                         download_zip, ensure_swin_runtime)
 from .engines import (
     ENGINES,
     PHOTO_CATALOG,
     REALESRGAN_LABELS,
+    SWIN_MODEL_FAMILIES,
     EngineError,
     TaskCancelled,
     alpha_luma_png,
@@ -65,6 +67,7 @@ from .engines import (
     resolve_pass_scale,
     run_engine,
     swin_device_list,
+    swin_family_installed,
     swin_runtime_ready,
     validate_combo,
 )
@@ -711,6 +714,72 @@ class Bridge:
 
     def cancel_download(self) -> dict:
         self._dl_cancel.set()
+        return {"ok": True}
+
+    # ------------------------------------------- kelola engine & model
+
+    def manage_list(self) -> dict:
+        """Daftar engine + keluarga model Swin + status terpasang — untuk
+        dialog 'Kelola engine & model' (✅ = terpasang; abu-abu = bisa unduh)."""
+        items = []
+        for key in ("waifu2x", "realcugan", "realesrgan"):
+            eng = ENGINES[key]
+            items.append({
+                "kind": "engine", "id": key, "label": eng.label,
+                "note": "binary ncnn-Vulkan + model bawaan (unduhan resmi)",
+                "installed": find_exe(eng) is not None,
+                "size_mb": None,
+            })
+        eng = ENGINES["swin"]
+        items.append({
+            "kind": "engine", "id": "swin", "label": eng.label,
+            "note": "runtime onnxruntime + plugin WebGPU (pip)",
+            "installed": swin_runtime_ready(),
+            "size_mb": None,
+        })
+        for fam, meta in SWIN_MODEL_FAMILIES.items():
+            items.append({
+                "kind": "swin_model", "id": fam, "label": meta["label"],
+                "note": "model ONNX Swin — ekspor checkpoint resmi nunif",
+                "installed": swin_family_installed(fam),
+                "size_mb": meta["size_mb"],
+            })
+        return {"items": items, "can_restart": not self.http_mode}
+
+    def manage_download(self, kind: str, item_id: str) -> dict:
+        """Unduh satu item dari dialog Kelola. kind: engine | swin_model."""
+        if kind == "swin_model":
+            meta = SWIN_MODEL_FAMILIES.get(item_id)
+            if meta is None:
+                return {"error": f"Keluarga model tidak dikenal: {item_id}"}
+            if self._download_busy():
+                return {"error": "Ada unduhan lain yang sedang berjalan."}
+            self._dl_cancel.clear()
+            self._dl_kind = "swin_model"
+            self._push({"type": "dl_started", "kind": "swin_model",
+                        "title": f"Mengunduh {meta['label']}"})
+            threading.Thread(target=self._download_worker,
+                             args=(lambda p, c: download_swin_family(item_id, p, c),),
+                             daemon=True).start()
+            return {"ok": True}
+        if kind == "engine":
+            return self.download_engine(item_id)
+        return {"error": f"Jenis item tidak dikenal: {kind}"}
+
+    def restart_app(self) -> dict:
+        """Jalankan ulang aplikasi (mode desktop). Proses baru di-spawn lebih
+        dulu, proses lama berhenti setelah event sempat tersampaikan; UI sudah
+        mengonfirmasi ke user sebelum memanggil ini."""
+        if self.http_mode:
+            return {"error": "Restart hanya tersedia di mode desktop."}
+        main_py = Path(__file__).resolve().parent / "main.py"
+        subprocess.Popen(
+            [sys.executable, str(main_py)],
+            cwd=str(main_py.parent.parent),
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        self._push({"type": "app_restarting"})
+        threading.Timer(0.8, lambda: os._exit(0)).start()
         return {"ok": True}
 
     def photo_catalog(self) -> dict:

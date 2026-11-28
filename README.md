@@ -35,7 +35,7 @@
 
 > 📦 Folder `tools/` (biner engine, ±35–46 MB per engine) tidak disertakan di repo — aplikasi akan menawarkan **unduhan otomatis** saat engine dibutuhkan. Runtime engine Swin (onnxruntime + plugin WebGPU, ±80 MB) juga dipasang otomatis lewat alur unduhan yang sama.
 >
-> 🌸 **Model engine Swin (±624 MB) tidak disertakan repo** — untuk memakainya, ekspor sekali secara lokal: `scripts/convert_swin_unet.py setup` (env riset sekali pakai) lalu `scripts/export_swin_onnx.py`. Lihat [Arsitektur](docs/ARSITEKTUR.md).
+> 🌸 **Model engine Swin** (4 keluarga, ±486 MB total ter-zip) tidak disertakan repo — pasang lewat dialog **🛠️ Kelola engine & model** di panel Pengaturan (unduh per keluarga dari [Release repo ini](https://github.com/annayanami19/waifu-upscaler/releases/tag/swin-models-v1), lisensi MIT nagadomi tersertakan), atau ekspor lokal via `scripts/convert_swin_unet.py setup` + `scripts/export_swin_onnx.py`. Lihat [Arsitektur](docs/ARSITEKTUR.md).
 
 ## 📚 Dokumentasi
 
