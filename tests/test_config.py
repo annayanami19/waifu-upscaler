@@ -70,3 +70,13 @@ def test_alpha_process_default_dan_persist(tmp_path, monkeypatch):
     cfg["alpha_process"] = "disable"
     save_config(cfg)
     assert load_config()["alpha_process"] == "disable"
+
+
+def test_gpu_throttle_ms_default_dan_persist(tmp_path, monkeypatch):
+    # GPU hemat: default 30 ms (ala web unlimited.waifu2x.net), tersimpan ikut ter-load
+    monkeypatch.setattr("app.config.CONFIG_PATH", tmp_path / "config.json")
+    assert load_config()["gpu_throttle_ms"] == 30
+    cfg = load_config()
+    cfg["gpu_throttle_ms"] = 0
+    save_config(cfg)
+    assert load_config()["gpu_throttle_ms"] == 0

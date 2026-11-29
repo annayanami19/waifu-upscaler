@@ -243,6 +243,9 @@ function restoreSettings() {
   const tile = int(c.tile, 0);
   setDDVal($("#ddTile"), displayTileLabel(tile));
   $("#ddTile").dataset.value = String(tile);
+  const throttle = Math.max(0, int(c.gpu_throttle_ms, 0));
+  $("#ddThrottle").dataset.value = String(throttle);
+  setDDVal($("#ddThrottle"), throttleLabel(throttle));
   const tta = normalizeTTA(c.tta);
   setDDVal($("#ddTTA"), ttaLabel(tta));
   $("#ddTTA").dataset.value = String(tta);
@@ -287,6 +290,13 @@ function int(v, d) { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 
 
 function displayTileLabel(tile) {
   return tile === 0 ? "Auto (ikut ukuran gambar)" : tile + " px";
+}
+
+function throttleLabel(v) {
+  const n = int(v, 0);
+  return n >= 30 ? "Ala web · 30 ms (±20% lebih lambat)"
+    : n > 0 ? "Ringan · " + n + " ms (±7% lebih lambat)"
+    : "Mati (penuh, tercepat)";
 }
 
 function setChecked$(segSel, attr, val) {
@@ -473,6 +483,7 @@ function applyViewMode(mode) {
   if (!valid.includes(mode)) mode = "detail";
   S.viewMode = mode;
   $$("#viewSeg button").forEach((b) => b.classList.toggle("active", b.dataset.view === mode));
+  if (S.cfg) scheduleSave();
   renderList();
 }
 
@@ -634,6 +645,7 @@ function bindSettings() {
     $$("#catSeg button").forEach((x) => x.classList.remove("active"));
     b.classList.add("active");
     S.cfg.model_category = b.dataset.cat;
+    scheduleSave();
     refreshEngineModels();
   }));
   // model dropdown
@@ -666,6 +678,7 @@ function bindSettings() {
     fillDD($("#ddTile"), opts, $("#ddTile").dataset.value || "0", (id) => {
       $("#ddTile").dataset.value = id;
       setDDVal($("#ddTile"), id === "0" ? "Auto (ikut ukuran gambar)" : id + " px");
+      scheduleSave();
     });
     ddToggle($("#ddTile"));
   });
@@ -675,8 +688,23 @@ function bindSettings() {
       S.gpuId = id;
       const o = S.gpuOptions.find((x) => x.id === id);
       setDDVal($("#ddGpu"), o ? o.label : id);
+      scheduleSave();
     });
     ddToggle($("#ddGpu"));
+  });
+  // GPU hemat — jeda antar tile runner Swin (ala unlimited.waifu2x.net)
+  $("#ddThrottleBtn").addEventListener("click", () => {
+    const opts = [
+      { id: "0", label: "Mati (penuh, tercepat)" },
+      { id: "10", label: "Ringan · 10 ms (±7% lebih lambat)" },
+      { id: "30", label: "Ala web · 30 ms (±20% lebih lambat)" },
+    ];
+    fillDD($("#ddThrottle"), opts, $("#ddThrottle").dataset.value || "0", (id) => {
+      $("#ddThrottle").dataset.value = id;
+      setDDVal($("#ddThrottle"), throttleLabel(id));
+      scheduleSave();
+    });
+    ddToggle($("#ddThrottle"));
   });
   // TTA (0 mati | 2 ensemble flip | 4 ensemble penuh)
   $("#ddTTABtn").addEventListener("click", () => {
@@ -688,6 +716,7 @@ function bindSettings() {
     fillDD($("#ddTTA"), opts, $("#ddTTA").dataset.value || "0", (id) => {
       $("#ddTTA").dataset.value = id;
       setDDVal($("#ddTTA"), ttaLabel(normalizeTTA(id)));
+      scheduleSave();
     });
     ddToggle($("#ddTTA"));
   });
@@ -700,6 +729,7 @@ function bindSettings() {
     fillDD($("#ddAlpha"), opts, $("#ddAlpha").dataset.value || "auto", (id) => {
       $("#ddAlpha").dataset.value = id;
       setDDVal($("#ddAlpha"), id === "auto" ? "Auto (alpha lewat model)" : "Disable (alpha bicubic)");
+      scheduleSave();
     });
     ddToggle($("#ddAlpha"));
   });
@@ -709,18 +739,37 @@ function bindSettings() {
     b.classList.add("active");
     S.cfg.format = b.dataset.fmt;
     updateQualityRow();
+    scheduleSave();
   }));
   $("#qualitySlider").addEventListener("input", () => {
     $("#qualityVal").textContent = $("#qualitySlider").value;
     $("#qualitySlider").style.setProperty("--fill", sliderFill($("#qualitySlider")));
     S.cfg.quality = parseInt($("#qualitySlider").value, 10);
+    scheduleSave();
   });
   // output mode
-  $$('input[name="outMode"]').forEach((r) => r.addEventListener("change", updateOutMode));
+  $$('input[name="outMode"]').forEach((r) => r.addEventListener("change", () => {
+    updateOutMode();
+    scheduleSave();
+  }));
+  $("#suffixInput").addEventListener("input", scheduleSave);
+  $("#outdirInput").addEventListener("input", scheduleSave);
+  $("#chkAutoOpen").addEventListener("change", scheduleSave);
   $("#btnBrowseOutdir").addEventListener("click", async () => {
     const r = await apiCall("pick_dialog", "folder");
-    if (r.paths?.length) $("#outdirInput").value = r.paths[0];
+    if (r.paths?.length) { $("#outdirInput").value = r.paths[0]; scheduleSave(); }
     else if (r.error) toast(r.error, "warn");
+  });
+  // reset pengaturan ke bawaan + restart otomatis (setelah ya, tak bisa dibatalkan)
+  $("#btnResetCfg").addEventListener("click", async () => {
+    const yes = await askConfirm(
+      "Reset pengaturan",
+      "Semua pengaturan dikembalikan ke bawaan dan aplikasi akan dimulai ulang otomatis. Tindakan ini tidak bisa dibatalkan.",
+      "Reset & Restart", "Batal");
+    if (!yes) return;
+    const r = await apiCall("reset_settings");
+    if (r?.error) { toast(r.error, "warn"); return; }
+    toast("Pengaturan direset — aplikasi dimulai ulang…", "ok");
   });
   // kelola model foto
   $("#btnManagePhoto").addEventListener("click", openPhotoModal);
@@ -769,6 +818,7 @@ async function refreshEngineModels(restoreFromCfg = false) {
 
 function selectModel(id) {
   S.modelId = id;
+  scheduleSave();   // model per engine ikut ter-persist (model_<engine>)
   const m = currentModel();
   setDDVal($("#ddModel"), m ? m.label : id);
   const note = $("#modelNote");
@@ -806,6 +856,7 @@ function renderScales() {
 
 function applyScale(scale) {
   S.scale = scale;
+  scheduleSave();
   setDDVal($("#ddScale"), scaleLabel(currentModel(), scale));
   const m = currentModel();
   const levels = m ? (m.denoise[String(scale)] || []) : [];
@@ -831,6 +882,7 @@ function applyDenoise(d) {
     d = levels.reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a);
   }
   S.denoise = d;
+  scheduleSave();
   $("#denoiseSlider").value = d;
   $("#denoiseSlider").style.setProperty("--fill", sliderFill($("#denoiseSlider")));
   $("#denoiseVal").textContent = S.denLabels[d] ?? String(d);
@@ -885,6 +937,21 @@ async function startQueue() {
   }
 }
 
+/* ── auto-persist pengaturan ─────────────────────────────────── */
+/* Perubahan pengaturan apa pun tersimpan segera (debounce 400 ms — slider
+   yang sedang digeser tidak membanjiri IPC). Dulu pengaturan hanya tersimpan
+   saat antrean mulai jalan, jadi yang diubah tanpa pernah memproses akan
+   hilang saat aplikasi ditutup. */
+let _saveTimer = null;
+function scheduleSave() {
+  clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(async () => {
+    const cfg = gatherConfig();
+    Object.assign(S.cfg, cfg);
+    await apiCall("save_config", cfg);
+  }, 400);
+}
+
 function gatherConfig() {
   return {
     engine: S.engineKey,
@@ -894,6 +961,7 @@ function gatherConfig() {
     model_category: S.cfg.model_category || "semua",
     tile: int($("#ddTile").dataset.value || "0", 0),
     gpu: S.gpuId,
+    gpu_throttle_ms: Math.max(0, int($("#ddThrottle").dataset.value || "0", 0)),
     tta: normalizeTTA($("#ddTTA").dataset.value || "0"),
     alpha_process: $("#ddAlpha").dataset.value || "auto",
     format: S.cfg.format || "png",
@@ -989,6 +1057,10 @@ function handleEvent(e) {
     }
     case "gpus":
       if (e.options?.length) applyGpuOptions(e.options);
+      break;
+    case "settings_reset":
+      log("Pengaturan direset ke bawaan — aplikasi dimulai ulang…", "warn");
+      toast("Pengaturan direset ke bawaan", "ok");
       break;
     case "queue_started":
       setRunning(true);

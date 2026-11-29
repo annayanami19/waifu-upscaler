@@ -35,7 +35,7 @@ def run_queue_to_completion(bridge, cfg):
 def test_initial_state(bridge):
     st = bridge.get_initial_state()
     assert st["app_name"] == "WaifuUpscaler"
-    assert st["app_version"] == "2.4.0"
+    assert st["app_version"] == "2.5.0"
     assert len(st["engines"]) == 4
     assert st["panduan"], "panduan kosong"
     cat = st["photo_catalog"]["items"]
@@ -374,6 +374,29 @@ def test_manage_download_swin_model(bridge, fake_tools, monkeypatch):
 def test_restart_app_http_ditolak(bridge):
     assert bridge.http_mode is True
     assert "error" in bridge.restart_app()
+
+
+def test_reset_settings_ke_default(bridge):
+    """Reset: semua kunci kembali ke DEFAULTS + tersimpan; mode http tanpa restart."""
+    import json
+
+    from app import config
+    from app.config import DEFAULTS, save_config
+    bridge.cfg["tile"] = 512
+    bridge.cfg["gpu_throttle_ms"] = 0
+    bridge.cfg["engine"] = "swin"
+    bridge.cfg["model_swin"] = "swinunet-art"
+    save_config(bridge.cfg)   # ada file config lama sebelum reset
+
+    r = bridge.reset_settings()
+    assert r == {"ok": True, "restarted": False}          # http_mode → tanpa restart
+    assert bridge.cfg["tile"] == DEFAULTS["tile"]
+    assert bridge.cfg["engine"] == DEFAULTS["engine"]
+    assert bridge.cfg["gpu_throttle_ms"] == DEFAULTS["gpu_throttle_ms"] == 30
+    assert "model_swin" not in bridge.cfg                 # sisa kunci ikut hilang
+    saved = json.loads(config.CONFIG_PATH.read_text(encoding="utf-8"))
+    assert saved["tile"] == DEFAULTS["tile"]
+    assert saved["gpu_throttle_ms"] == 30
 
 
 def test_queue_engine_swin_end_to_end(bridge, sample_images, engine_swin,

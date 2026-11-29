@@ -19,6 +19,9 @@
 - ⚙️ **4 engine** + model **anime & foto** — opsi dipindai otomatis dari folder `tools/`
 - 🌸 **Waifu2x Baru · Swin (ONNX)** — keluarga model swin_unet & v3 dari unlimited.waifu2x.net: `SwinUNet art` (native 1x denoise-saja / 2x / 4x), `SwinUNet foto`, `SwinUNet art scan`, `SwinUNet v3 art` — level denoise dipilih lewat slider biasa (0–3), skala lainnya diemulasi ala Upscayl
 - ⚡ **GPU otomatis dua jalur** — engine ncnn pakai **Vulkan** (GPU/CPU bisa dipilih), engine Swin pakai **WebGPU**: iGPU maupun GPU diskrit, Auto memilih yang diskrit dulu, gagal apa pun fallback CPU
+- 🌡️ **GPU hemat** (engine Swin) — jeda antar tile ala perilaku *bernapas* unlimited.waifu2x.net: GPU tidak menyatu 100% terus (laptop lebih adem) dengan biaya ±7–20% waktu; default **Ala web · 30 ms**
+- 💾 **Pengaturan tersimpan segera saat diubah** — tutup aplikasi kapan pun tanpa kehilangan pilihan; model diingat per engine; tombol **↺ Reset pengaturan ke bawaan** mengembalikan semuanya ke default + restart otomatis
+- 🖥️ Terbuka langsung **maximized** — tanpa jendela nyasar ke luar layar
 - 🫥 **Alpha channel Auto/Disable** + **Mode TTA 0/2/4** — paritas penuh dengan pengaturan unlimited.waifu2x.net
 - 🧑‍🎤 **Kategori model (Semua/Anime/Foto)** — filter dropdown model; model foto real manusia terpisah rapi dari anime
 - 📥 **Kelola model foto** — unduh model foto Upscayl (Lite ±2,4 MB / Standard ±33 MB) yang berjalan di engine Real-ESRGAN bawaan; hemat (mirror lokal dulu, baru GitHub)

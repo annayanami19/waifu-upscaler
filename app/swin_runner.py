@@ -2,6 +2,7 @@
 
 Argumen:
   python -I app/swin_runner.py -i IN -o OUT --model M.onnx --scale N [--tta 4] [--tile 256]
+      [--throttle-ms N] [--gpu auto|cpu|wgpu:{N}]
 
 Progres dicetak "42.00%" per tile (di-parse run_engine). Pembatalan lewat
 terminate() dari watcher run_engine; tidak perlu protokol khusus.
@@ -16,12 +17,17 @@ GPU: --gpu auto|cpu|wgpu:{N}. auto = WebGPU EP (plugin onnxruntime-ep-webgpu,
 Dawn → D3D12; mendukung iGPU maupun GPU diskrit), pilih diskrit dulu bila
 ada; gagal apa pun → fallback CPU. --list-devices mencetak JSON daftar
 device WebGPU untuk dropdown GPU di UI.
+
+--throttle-ms: jeda (milidetik) antar tile — mode "GPU hemat" ala
+unlimited.waifu2x.net yang menyisipkan napas event-loop antar tile; GPU tidak
+menyatu 100% (lebih adem) dengan konsekuensi total ±throttle_ms per tile.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 
@@ -101,6 +107,8 @@ def main() -> int:
     ap.add_argument("--scale", type=int, default=4)
     ap.add_argument("--tta", type=int, default=0)
     ap.add_argument("--tile", type=int, default=256)
+    ap.add_argument("--throttle-ms", type=int, default=0, dest="throttle_ms",
+                    help="jeda ms antar tile (GPU hemat); 0 = mati")
     ap.add_argument("--gpu", default="auto", help="cpu | auto | wgpu:{N}")
     ap.add_argument("--list-devices", action="store_true",
                     help="cetak JSON daftar device WebGPU lalu keluar")
@@ -126,6 +134,7 @@ def main() -> int:
     sess, provider_label = _make_session(model_path, args.gpu)
     print(f"provider: {provider_label}", flush=True)
     iname = sess.get_inputs()[0].name
+    on_cpu = provider_label == "CPU"
 
     img = Image.open(args.input)
     img.load()
@@ -157,19 +166,35 @@ def main() -> int:
         kw = -(-(tw + c - off) // grid)
         ph, pw = kh * grid + off - th, kw * grid + off - tw
         xp = np.pad(tile, ((0, 0), (0, ph), (0, pw)), mode="edge") if (ph or pw) else tile
-        out = sess.run(None, {iname: xp[None]})[0][0]
+        nonlocal sess, iname, on_cpu
+        try:
+            out = sess.run(None, {iname: xp[None]})[0][0]
+        except Exception as exc:
+            # Dawn mengompilasi pipeline shader secara lazy saat run pertama,
+            # jadi kegagalan WebGPU bisa lolos dari try/except _make_session
+            # (mis. "DXC compile failed") — jatuh ke CPU agar antrean tetap jalan.
+            if on_cpu:
+                raise
+            print(f"# WebGPU gagal saat inferensi ({exc}) — fallback CPU", flush=True)
+            print("provider: CPU (fallback dari WebGPU)", flush=True)
+            sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+            iname = sess.get_inputs()[0].name
+            on_cpu = True
+            out = sess.run(None, {iname: xp[None]})[0][0]
         return out[:, 0:th * args.scale, 0:tw * args.scale]
 
     def run_tta4(tile):
         outs = []
         for k in range(4):
-            a = np.rot90(tile, k)
+            # CHW: rotasi wajib di plane H×W — axes default (0,1) malah merotasi
+            # C×H sehingga channel pindah ke index 0 (input tak valid untuk model).
+            a = np.rot90(tile, k, axes=(1, 2))
             for flipped in (False, True):
                 v = a[:, :, ::-1] if flipped else a
                 r = run_ort(np.ascontiguousarray(v))
                 if flipped:
                     r = r[:, :, ::-1]
-                outs.append(np.rot90(r, -k))
+                outs.append(np.rot90(r, -k, axes=(1, 2)))
         return np.mean(outs, axis=0)
 
     for y0, x0 in tiles:
@@ -194,6 +219,9 @@ def main() -> int:
         weight[:, dy:dy + dh, dx:dx + dw] += wgt
         done += 1
         print(f"{done / total * 100:.2f}%", flush=True)
+        if args.throttle_ms > 0:
+            # time.sleep(float) — Windows 10+ pakai waitable timer resolusi tinggi
+            time.sleep(args.throttle_ms / 1000.0)
 
     final = canvas / np.maximum(weight, 1e-6)
     rgb = (np.clip(final, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)

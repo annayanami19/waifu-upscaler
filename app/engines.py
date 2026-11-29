@@ -33,14 +33,20 @@ CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt"
 _PERCENT_RE = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%")
 
 # Petunjuk tambahan saat engine gagal (dicocokkan ke pesan keluarannya).
+# Urutan penting: hint spesifik dulu — pola generik di belakang jangan menelan
+# error lain (kasus nyata: "DXC compile failed ... E_FAIL" sempat salah
+# dilabeli "file model tidak ditemukan" gara-gara pola "failed").
 _FAIL_HINTS = (
     (("vkenumeratephysicaldevices", "vkcreateinstance", "no vulkan", "vulkan device"),
      "Vulkan tidak tersedia. Perbarui driver GPU, atau pilih mode CPU (sangat lambat) di pengaturan GPU."),
+    (("dxc compile failed", "webgpu compute pipeline"),
+     "Gagal kompilasi shader WebGPU di GPU terpilih (bug driver/kompilator DXC). "
+     "Perbarui driver GPU, coba GPU lain di pengaturan, atau pakai mode CPU."),
     (("invalid gpu device",),
      "GPU yang dipilih tidak tersedia — pilih 'Auto' di pengaturan GPU."),
     (("decode image", "failed to open"),
      "File gambar tidak bisa dibaca. Coba simpan ulang sebagai PNG/JPG."),
-    (("no such file", "not found", "failed"),
+    (("no such file", "not found"),
      "File model tidak ditemukan — pilih kombinasi model/skala/denoise lain."),
 )
 
@@ -582,11 +588,13 @@ def build_commands(
     src: Path,
     dst: Path,
     spec: Optional["ModelSpec"] = None,
+    throttle_ms: int = 0,
 ) -> list:
     """Susun argv untuk engine terpilih. Output engine selalu PNG (re-encode dilakukan GUI).
 
     tta: 0 = mati, 2 = ensemble flip (diemulasi bridge dengan 2 pass), 4 = ensemble
     penuh via flag -x binary (8 transform, setara TTA=4 di unlimited.waifu2x.net).
+    throttle_ms: jeda antar tile runner Swin (GPU hemat) — diabaikan engine ncnn.
     """
     engine = ENGINES[engine_key]
     exe = find_exe(engine)
@@ -610,6 +618,7 @@ def build_commands(
             "--scale", str(resolve_pass_scale(engine_key, spec, scale)),
             "--tta", str(int(tta)),
             "--tile", str(int(tile) if tile and int(tile) > 0 else 256),
+            "--throttle-ms", str(max(0, int(throttle_ms or 0))),
             "--gpu", swin_gpu_arg(gpu),
         ]]
 

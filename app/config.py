@@ -27,6 +27,8 @@ DEFAULTS = {
     "denoise": 0,
     "tile": 0,               # 0 = auto
     "gpu": "auto",           # "auto" | "0" | "1" | "-1" (cpu)
+    "gpu_throttle_ms": 30,   # jeda ms antar tile engine Swin (GPU hemat); 0 = mati,
+                             # 30 = perilaku "bernapas" ala unlimited.waifu2x.net
     "tta": 0,                # 0 = mati | 2 = ensemble flip | 4 = ensemble penuh (-x)
     "alpha_process": "auto",  # "auto" = alpha lewat model | "disable" = alpha bicubic
     "format": "png",         # png | jpg | webp

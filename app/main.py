@@ -45,6 +45,9 @@ def run_desktop() -> None:
         height=int(bridge.cfg.get("window_h", 820)),
         min_size=(760, 520),
         background_color="#0b0d16",
+        # Selalu buka maximized: geometry tersimpan kadang menempatkan jendela
+        # di luar layar. width/height tetap dipakai sebagai ukuran restore-down.
+        maximized=True,
     )
     bridge._window = window
 

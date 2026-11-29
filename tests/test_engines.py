@@ -443,6 +443,21 @@ def test_build_commands_engine_swin(fake_tools, monkeypatch):
     assert any("swinunet-photo-n0.onnx" in a for a in argv2)
 
 
+def test_build_commands_throttle_ms(fake_tools, monkeypatch):
+    """GPU hemat: throttle_ms diteruskan ke runner Swin; negatif dicatup ke 0;
+    engine ncnn mengabaikan throttle (tanpa flag)."""
+    argv = build_commands("swin", "swinunet-art", 2, 1, 0, 256, "auto",
+                          Path("i.png"), Path("o.png"), throttle_ms=30)[0]
+    assert argv[argv.index("--throttle-ms") + 1] == "30"
+    argv_neg = build_commands("swin", "swinunet-art", 2, 1, 0, 256, "auto",
+                              Path("i.png"), Path("o.png"), throttle_ms=-5)[0]
+    assert argv_neg[argv_neg.index("--throttle-ms") + 1] == "0"
+    make_exe(fake_tools, "waifu2x")   # cabang ncnn butuh exe
+    argv_ncnn = build_commands("waifu2x", "models-cunet", 2, 1, 0, 0, "auto",
+                               Path("i.png"), Path("o.png"), throttle_ms=30)[0]
+    assert "--throttle-ms" not in argv_ncnn
+
+
 # ═══════════════════════ gambar masukan & keluaran ══════════════
 
 def test_prepare_input_png_langsung(sample_images):

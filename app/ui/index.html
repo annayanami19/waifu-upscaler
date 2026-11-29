@@ -110,6 +110,9 @@
             <div class="field">
               <button class="btn ghost" id="btnManage" style="width:100%">🛠️ Kelola engine &amp; model…</button>
             </div>
+            <div class="field">
+              <button class="btn ghost" id="btnResetCfg" style="width:100%">↺ Reset pengaturan ke bawaan…</button>
+            </div>
             <div class="field" id="catField">
               <label>Kategori</label>
               <div class="row">
@@ -191,6 +194,13 @@
               <div class="dd" id="ddGpu">
                 <button class="dd-btn" id="ddGpuBtn"><span class="dd-val" id="ddGpuVal">Auto (pilihan Vulkan)</span><span class="dd-caret"></span></button>
                 <div class="dd-menu" id="ddGpuMenu"></div>
+              </div>
+            </div>
+            <div class="field">
+              <label>GPU hemat <span class="muted small">(jeda antar tile — engine Swin, kurangi panas)</span></label>
+              <div class="dd" id="ddThrottle">
+                <button class="dd-btn" id="ddThrottleBtn"><span class="dd-val" id="ddThrottleVal">Mati</span><span class="dd-caret"></span></button>
+                <div class="dd-menu" id="ddThrottleMenu"></div>
               </div>
             </div>
             <div class="field">

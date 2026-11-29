@@ -34,6 +34,7 @@ from PIL import Image, ImageOps
 from . import APP_NAME, APP_VERSION
 from .config import (
     ASSETS_DIR,
+    DEFAULTS,
     OUTPUT_DIR,
     ROOT_DIR,
     load_config,
@@ -450,7 +451,7 @@ class Bridge:
             self._log(f"Kombinasi tidak valid: {problem.splitlines()[0]}", "err")
             return {"error": problem}
         for key in ("engine", "model", "scale", "denoise", "model_category", "tile", "gpu",
-                    "tta", "alpha_process", "format", "quality", "output_mode", "output_dir",
+                    "gpu_throttle_ms", "tta", "alpha_process", "format", "quality", "output_mode", "output_dir",
                     "suffix", "subfolders", "auto_open", "view_mode"):
             if key in cfg:
                 self.cfg[key] = cfg[key]
@@ -578,6 +579,7 @@ class Bridge:
                     cfg["engine"], cfg["model"], int(cfg["scale"]), int(cfg["denoise"]),
                     tta_val, int(cfg.get("tile", 0)), cfg.get("gpu", "auto"),
                     inp, outp, spec=spec,
+                    throttle_ms=int(cfg.get("gpu_throttle_ms", 0) or 0),
                 )
 
             cmds = _cmds(work_in, tmp_png, tta)
@@ -772,14 +774,7 @@ class Bridge:
         mengonfirmasi ke user sebelum memanggil ini."""
         if self.http_mode:
             return {"error": "Restart hanya tersedia di mode desktop."}
-        main_py = Path(__file__).resolve().parent / "main.py"
-        subprocess.Popen(
-            [sys.executable, str(main_py)],
-            cwd=str(main_py.parent.parent),
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-        )
-        self._push({"type": "app_restarting"})
-        threading.Timer(0.8, lambda: os._exit(0)).start()
+        self._spawn_and_exit()
         return {"ok": True}
 
     def photo_catalog(self) -> dict:
@@ -884,12 +879,44 @@ class Bridge:
     def save_config(self, cfg: dict) -> dict:
         for key in ("denoise", "quality", "output_mode", "output_dir", "suffix",
                     "subfolders", "auto_open", "view_mode", "engine", "model",
-                    "scale", "model_category", "tile", "gpu", "tta", "alpha_process",
-                    "format"):
+                    "scale", "model_category", "tile", "gpu", "gpu_throttle_ms", "tta",
+                    "alpha_process", "format"):
             if key in cfg:
                 self.cfg[key] = cfg[key]
+        # Auto-persist UI: pemilihan model ikut tersimpan per engine
+        # (pola yang sama dengan start_queue) supaya restoreSettings
+        # menemukan `model_<engine>` walau antrean belum pernah jalan.
+        if cfg.get("engine") and "model" in cfg:
+            self.cfg[f"model_{cfg['engine']}"] = cfg.get("model")
         save_config(self.cfg)
         return {"ok": True}
+
+    def reset_settings(self) -> dict:
+        """Reset SEMUA pengaturan ke bawaan lalu mulai ulang aplikasi (desktop).
+
+        Dipanggil setelah konfirmasi UI; setelah titik ini restart tidak bisa
+        dibatalkan — proses baru di-spawn lebih dulu, proses lama berhenti
+        0,8 s kemudian (pola yang sama dengan restart_app)."""
+        self.cfg = dict(DEFAULTS)
+        save_config(self.cfg)
+        self._log("Pengaturan direset ke bawaan.", "warn")
+        self._push({"type": "settings_reset"})
+        if self.http_mode:
+            return {"ok": True, "restarted": False}
+        self._spawn_and_exit()
+        return {"ok": True, "restarted": True}
+
+    def _spawn_and_exit(self) -> None:
+        """Spawn proses aplikasi baru lalu hentikan proses ini 0,8 s kemudian
+        (memberi waktu event app_restarting tersampaikan ke UI)."""
+        main_py = Path(__file__).resolve().parent / "main.py"
+        subprocess.Popen(
+            [sys.executable, str(main_py)],
+            cwd=str(main_py.parent.parent),
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        self._push({"type": "app_restarting"})
+        threading.Timer(0.8, lambda: os._exit(0)).start()
 
     def app_info(self) -> dict:
         return {"name": APP_NAME, "version": APP_VERSION}

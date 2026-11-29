@@ -5,6 +5,19 @@ Semua perubahan penting pada proyek ini akan didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [2.5.0] - 2026-11-29
+
+### Ditambahkan
+
+- **Setting "GPU hemat"** untuk engine Swin (dropdown di grup Performa) — jeda antar tile ala perilaku *bernapas* [unlimited.waifu2x.net](https://unlimited.waifu2x.net/), yang memberi jeda event-loop antar tile sehingga GPU tidak menyatu 100% terus-menerus. Opsi: **Mati** (penuh/tercepat), **Ringan · 10 ms** (±7% lebih lambat), **Ala web · 30 ms** (±20% lebih lambat) — **default: Ala web**. Diimplementasi sebagai `--throttle-ms` di runner (`time.sleep` per tile — Windows 10+ memakai waitable timer resolusi tinggi), diteruskan `build_commands` dari config `gpu_throttle_ms`; engine ncnn mengabaikan nilai ini. Manfaat: laptop lebih adem & GPU masih kebagian aplikasi lain saat batch panjang — total kerja sama, jeda hanya menyebarkan waktu.
+- **Auto-persist semua pengaturan** — mengubah pengaturan apa pun (dropdown GPU/tile/TTA/alpha/GPU hemat, kategori, model, skala, slider denoise & kualitas, format, output mode, suffix, folder output, checkbox, tampilan daftar) langsung tersimpan (debounce 400 ms) tanpa perlu antrean jalan dulu; pemilihan **model per engine** (`model_<engine>`) kini juga tersimpan lewat `save_config`, bukan hanya saat antrean mulai.
+- **Tombol "↺ Reset pengaturan ke bawaan"** (di bawah tombol Kelola) — mengembalikan SEMUA pengaturan ke nilai default (`reset_settings`), lalu **aplikasi restart otomatis** agar UI membaca ulang bersih; setelah konfirmasi, restart tidak bisa dibatalkan (proses baru di-spawn, proses lama berhenti 0,8 s kemudian — pola yang sama dengan restart instalasi). Mode `--serve` mereset tanpa restart.
+- **Aplikasi selalu terbuka maximized** (`create_window(maximized=True)`) — tidak perlu memaksimalkan manual lagi; geometry tersimpan kadang menempatkan jendela di luar layar. width/height tersimpan tetap dipakai sebagai ukuran *restore-down*.
+
+### Diubah
+
+- Versi 2.4.0 → 2.5.0; test suite kini 110 unit test.
+
 ## [2.4.0] - 2026-11-29
 
 ### Ditambahkan
